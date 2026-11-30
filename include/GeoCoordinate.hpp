@@ -160,13 +160,24 @@ public:
     auto distance(const GeoCoordinate& sub) const->double {
         return std::hypot( m_longitude - sub.m_longitude, m_latitude - sub.m_latitude);
     }
+    void setDepthKm(double depthKm) {
+        m_depthKm = depthKm;
+    }
+    double getDepthKm() const {
+        return m_depthKm;
+    }
     std::string toString() {
-        return std::format("lon {}, lat {}", m_longitude, m_latitude);
+        auto str = std::format("lon {}, lat {}", m_longitude, m_latitude);
+        if (m_depthKm != 0.0) {
+            str += std::format(", depth {}km", m_depthKm);
+        }
+        return str;
     }
 private:
     double m_longitude{};
     double m_latitude{};
     CoordRefSystem m_coordRef;
+    double m_depthKm{};
 };
 
 class GeoBounds

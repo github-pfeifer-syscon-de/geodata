@@ -105,7 +105,7 @@ GeoKlm::read(const std::string& filePath)
         auto fileStream = file->read();
         if (StringUtils::endsWith(filePath, ".kmz")) {
             //readCompress(fileStream, context);
-            throw std::runtime_error("Reading for .kmz is not implemented...");
+            throw std::invalid_argument("Reading for .kmz is not implemented...");
         }
         else {
             readNativ(fileStream, context);

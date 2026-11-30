@@ -140,10 +140,15 @@ GeoCoordinate
 JsonGeometry::readCoord(JsonArray* coord, const std::string& ctx)
 {
     auto cnt = json_array_get_length(coord);
-    if (cnt == 2) {
+    if (cnt >= 2) {
         double lon = json_array_get_double_element(coord, 0);
         double lat = json_array_get_double_element(coord, 1);
-        return GeoCoordinate(lon, lat, CoordRefSystem::CRS_84);
+        auto geoCoord = GeoCoordinate(lon, lat, CoordRefSystem::CRS_84);
+        if (cnt > 2) {  // for geoEvent there is a depth part
+            double depth = json_array_get_double_element(coord, 2);
+            geoCoord.setDepthKm(depth);
+        }
+        return geoCoord;
     }
     auto msg = std::format( "GeoJson2 {} geometry count {} unexpected",  ctx,  cnt);
     throw Json2Exception(msg);
