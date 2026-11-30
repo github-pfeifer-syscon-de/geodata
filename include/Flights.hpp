@@ -55,11 +55,6 @@ public:
      */
     bool addListener(FlightsConsumer* flightsConsumer);
     void removeListener(FlightsConsumer* flightsConsumer);
-    std::chrono::seconds getUpdateInterval();
-    template<typename Rep, typename Period>
-    void setUpdateInterval(std::chrono::duration<Rep, Period> interval) {
-        m_updateInterval = std::chrono::duration_cast<std::chrono::seconds>(interval);
-    }
 protected:
     void notifyAll(std::vector<PtrFlight> flights);
     void notifyAll(const Glib::ustring& error, int status);

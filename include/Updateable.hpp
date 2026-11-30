@@ -32,6 +32,10 @@ public:
     Glib::DateTime getLastQuery();
     bool isUpdate();
     std::chrono::seconds getUpdateInterval();
+    template<typename Rep, typename Period>
+    void setUpdateInterval(std::chrono::duration<Rep, Period> interval) {
+        m_updateInterval = std::chrono::duration_cast<std::chrono::seconds>(interval);
+    }
 
 protected:
     Glib::DateTime m_lastQuery;
