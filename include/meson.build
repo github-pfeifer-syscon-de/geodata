@@ -23,6 +23,7 @@ project_headers = [
     , 'OpenskyFlights.hpp'
     , 'GenericGeo.hpp'
     , 'GeoKlm.hpp'
+    , 'GeoEvents.hpp'
 ]
 # Make this library usable from the system's
 # package manager.
