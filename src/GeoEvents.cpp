@@ -113,6 +113,7 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
                     GeoJson2 geoJson2;
                     std::vector<PtrFeature> feats = geoJson2.read(jsonHelper);
                     notifyGeoEvents(EventType::Quake, feats);
+                    return;
                 }
                 catch (const std::exception& exc) {
                     msg = std::format("GeoEvent error read json/geo ", exc.what());
@@ -135,6 +136,7 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
 void
 UsgsEventsConfig::getEvents()
 {
+    setLastQuery(); // remember last query
     auto msg = std::make_shared<SpoonMessageStream>(URL_PAST_DAY_HOST, URL_PAST_DAY_PATH);
     msg->signal_receive().connect(sigc::mem_fun(*this, &UsgsEventsConfig::onSignalReceived));
     m_spoonSession->send(msg);
