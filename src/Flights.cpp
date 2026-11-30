@@ -52,38 +52,6 @@ Flights::getService(const std::string& service)
     return PtrFlights{};
 }
 
-std::chrono::seconds
-Flights::asDuration(Glib::TimeSpan& timeSpan)
-{
-    auto us = std::chrono::duration<gint64, std::micro>(timeSpan);
-    return std::chrono::duration_cast<std::chrono::seconds>(us);
-}
-
-void
-Flights::setLastQuery()
-{
-    m_lastQuery = Glib::DateTime::create_now_local();
-}
-
-Glib::DateTime
-Flights::getLastQuery()
-{
-    return m_lastQuery;
-}
-
-bool Flights::isUpdate()
-{
-    auto dt = getLastQuery();
-    if (!dt) {
-        return true;
-    }
-    auto now = Glib::DateTime::create_now_local();
-    auto diff = now.difference(dt);
-    auto dur = asDuration(diff);
-    return dur >= getUpdateInterval();
-}
-
-
 bool
 Flights::addListener(FlightsConsumer* flightsConsumer)
 {
@@ -113,11 +81,6 @@ Flights::removeListener(FlightsConsumer* flightsConsumer)
     }
 }
 
-std::chrono::seconds
-Flights::getUpdateInterval()
-{
-    return m_updateInterval;
-}
 
 void
 Flights::notifyAll(std::vector<PtrFlight> flights)

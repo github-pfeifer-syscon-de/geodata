@@ -18,10 +18,10 @@
 #pragma once
 
 #include <memory>
-#include <chrono>
 #include <vector>
 
 #include "Flight.hpp"
+#include "Updateable.hpp"
 #include "Spoon.hpp"
 
 class Flights;
@@ -36,6 +36,7 @@ public:
 };
 
 class Flights
+: public Updateable
 {
 public:
     Flights();
@@ -47,10 +48,6 @@ public:
     static std::vector<const char*> getServiceNames();
     // this should probably be followed by addListener
     static std::shared_ptr<Flights> getService(const std::string& service);
-    static std::chrono::seconds asDuration(Glib::TimeSpan& timeSpan);
-    void setLastQuery();
-    Glib::DateTime getLastQuery();
-    bool isUpdate();
     /**
      * add listener/consumer
      * @param flightsConsumer
@@ -69,8 +66,6 @@ protected:
     std::shared_ptr<SpoonSession> getSpoonSession();
 
     std::shared_ptr<SpoonSession> spoonSession;
-    Glib::DateTime m_lastQuery;
     std::list<FlightsConsumer*> m_flightConsumers;
     std::vector<PtrFlight> m_lastFlights;
-    std::chrono::seconds m_updateInterval{60};
 };

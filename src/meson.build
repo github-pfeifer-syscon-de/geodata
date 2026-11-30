@@ -10,6 +10,7 @@ sources = files(
     , 'WeatherDialog.cpp'
     , 'GenericGeo.cpp'
     , 'GeoKlm.cpp'
+    , 'GeoEvents.cpp'
 )
 weather_sources = files(
     'Weather.cpp'
@@ -22,6 +23,7 @@ flight_sources = files(
     'Flight.cpp'
     , 'Flights.cpp'
     , 'OpenskyFlights.cpp'
+    , 'Updateable.cpp'
 )
 sources += flight_sources
 
