@@ -21,3 +21,10 @@ flight_test = executable('flight_test'
     , dependencies: deps
     , include_directories : public_headers
     , link_with : project_target)
+
+# not local so leave this for manual testing
+websock_test = executable('websock_test'
+                         , 'WebsockTest.cpp'
+                         , dependencies: deps
+                         , include_directories : public_headers
+                         , link_with : project_target)

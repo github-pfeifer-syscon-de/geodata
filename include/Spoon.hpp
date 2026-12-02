@@ -22,6 +22,7 @@
 #include <map>
 #include <list>
 #include <glibmm.h>
+#include <giomm.h>
 #include <libsoup/soup.h>
 
 #undef SPOON_DEBUG_INTERNAL
@@ -111,6 +112,67 @@ protected:
 private:
     Glib::RefPtr<Glib::ByteArray> m_gbytes;
 };
+
+// handles reading (writing) socket stream
+class SpoonWebSocketStream
+{
+public:
+    SpoonWebSocketStream(SoupWebsocketConnection* connection);
+    SpoonWebSocketStream(const SpoonWebSocketStream& msg) = default;
+    virtual ~SpoonWebSocketStream();
+
+    // need to set this ?
+    void setKeepAliveIntervalSeconds(guint sec) {
+        soup_websocket_connection_set_keepalive_interval(m_connection, sec);
+    }
+    void sendText(const Glib::ustring& text);
+    std::string getInfo();
+    using type_signal_send_receive = sigc::signal<void(gint type, const Glib::RefPtr<Glib::ByteArray>& data)>;
+    type_signal_send_receive signal_receive_data();
+    SoupWebsocketConnection* getConnection() {
+        return m_connection;
+    }
+    static void message(SoupWebsocketConnection* self
+        , gint type
+        , GBytes* message
+        , gpointer user_data);
+    void notify(gint type, const Glib::RefPtr<Glib::ByteArray>& data);
+protected:
+    type_signal_send_receive m_signal_send_receive;
+private:
+    SoupWebsocketConnection* m_connection;
+
+    Glib::RefPtr<Gio::IOStream> m_stream;
+    Glib::RefPtr<Gio::DataInputStream> m_inputStream;
+    Glib::RefPtr<Gio::Cancellable> m_cancellable;
+
+};
+
+// a message for which  connects to a web socket
+class SpoonMessageWebSocket
+: public SpoonMessage
+{
+public:
+    SpoonMessageWebSocket(const Glib::ustring& host, const Glib::ustring& path);
+    SpoonMessageWebSocket(const SpoonMessageWebSocket& msg) = default;
+    virtual ~SpoonMessageWebSocket() = default;
+    void notify(const Glib::ustring& error, int status, SoupWebsocketConnection* conn);
+    using type_signal_receive = sigc::signal<void(const Glib::ustring& error, int status, const std::shared_ptr<SpoonWebSocketStream>& webStrm)>;
+
+    // on notification check in this order
+    //  - error anything went seriously wrong with soup
+    //  - status anything went wrong on the remote side usually status <> OK
+    //  - message->getConnection unlikely? this should be available even if it may be the wrong format
+    //  - (message) if this is not set you get no notification -> check console messages
+    type_signal_receive signal_receive();
+    void send() override;
+    static void callback(GObject *source, GAsyncResult *result, gpointer user_data);
+
+protected:
+    type_signal_receive m_signal_receive;
+private:
+};
+
 
 // a message for which the content is passed as stream
 //   reduced memory usage but the actual reading will be in foreground...

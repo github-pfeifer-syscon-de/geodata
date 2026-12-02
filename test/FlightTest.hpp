@@ -17,7 +17,6 @@
  */
 #pragma once
 
-#pragma once
 
 #include <glibmm.h>
 #include <giomm.h>

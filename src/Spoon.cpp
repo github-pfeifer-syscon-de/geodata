@@ -273,6 +273,181 @@ SpoonMessageDirect::emit(const Glib::ustring& error, int status, const Glib::Ref
     m_signal_receive.emit(error, status, this);
 }
 
+
+SpoonWebSocketStream::SpoonWebSocketStream(SoupWebsocketConnection* connection)
+: m_connection{g_object_ref(connection)}    // as we keep a reference
+{
+    g_signal_connect(m_connection, "message", G_CALLBACK(SpoonWebSocketStream::message), this);
+}
+
+SpoonWebSocketStream::~SpoonWebSocketStream()
+{
+    //std::cout << "SpoonWebSocketStream::~SpoonWebSocketStream" << std::endl;
+    //m_cancellable->cancel();
+    soup_websocket_connection_close(m_connection, SOUP_WEBSOCKET_CLOSE_NO_STATUS, nullptr);
+    g_object_unref(m_connection);
+    m_connection = nullptr;
+}
+
+SpoonWebSocketStream::type_signal_send_receive
+SpoonWebSocketStream::signal_receive_data()
+{
+    return m_signal_send_receive;
+}
+
+void
+SpoonWebSocketStream::sendText(const Glib::ustring& text)
+{
+    soup_websocket_connection_send_text(m_connection, text.c_str());
+}
+
+void
+SpoonWebSocketStream::message(
+          SoupWebsocketConnection* self
+        , gint type
+        , GBytes* bytes
+        , gpointer user_data)
+{
+    //std::cout << "SpoonWebSocketStream::message type " << type << std::endl;
+    if (user_data != nullptr) {
+        // message: (websock_test:23861): GLib-CRITICAL **: 15:17:25.269: g_atomic_ref_count_dec: assertion 'old_value > 0' failed
+        std::cout << "SpoonWebSocketStream::message unref" << std::endl;
+        GByteArray *bytearr = g_bytes_unref_to_array(bytes);
+        std::cout << "SpoonWebSocketStream::message wrap" << std::endl;
+        auto data = Glib::wrap(bytearr);
+        auto strm = reinterpret_cast<SpoonWebSocketStream*>(user_data);
+        strm->notify(type, data);
+    }
+    else {
+        std::cout << "SpoonWebSocketStream::message no user_data" << std::endl;
+    }
+}
+
+
+void
+SpoonWebSocketStream::notify(gint type, const Glib::RefPtr<Glib::ByteArray>& data)
+{
+    m_signal_send_receive.emit(type, data);
+}
+
+std::string
+SpoonWebSocketStream::getInfo()
+{
+    std::string sproto;
+    const char* proto = soup_websocket_connection_get_protocol(m_connection);
+    if (proto != nullptr) {
+        sproto = proto;
+    }
+    return std::format("state {} proto {} type {}"
+        , static_cast<int>(soup_websocket_connection_get_state(m_connection))
+        , sproto
+        , static_cast<int>(soup_websocket_connection_get_connection_type(m_connection)));
+}
+
+
+SpoonMessageWebSocket::SpoonMessageWebSocket(const Glib::ustring& host, const Glib::ustring& path)
+: SpoonMessage(host, path)
+{
+}
+
+
+SpoonMessageWebSocket::type_signal_receive
+SpoonMessageWebSocket::signal_receive()
+{
+    return m_signal_receive;
+}
+
+
+void
+SpoonMessageWebSocket::callback(GObject *source, GAsyncResult *result, gpointer user_data)
+{
+    psc::log::Log::logAdd(psc::log::Level::Debug, "SpoonMessageWebSocket::callback");
+    std::shared_ptr<SpoonMessageWebSocket> spoonmsg;
+    SpoonMessageWebSocket* ptr = (SpoonMessageWebSocket *)user_data;
+    if (ptr) {
+        SpoonSession* sess = ptr->get_spoon_session();
+        if (sess) {
+            spoonmsg = std::dynamic_pointer_cast<SpoonMessageWebSocket>(sess->get_remove_msg(ptr));
+            if (!spoonmsg) {
+                psc::log::Log::logAdd(psc::log::Level::Error, "SpoonMessageWebSocket::callback no pointer/wrong type");
+            }
+        }
+        else {
+            psc::log::Log::logAdd(psc::log::Level::Error, "SpoonMessageWebSocket::callback no session on message");
+        }
+    }
+    else {
+        psc::log::Log::logAdd(psc::log::Level::Error, "SpoonMessageWebSocket::callback no ptr on message");
+    }
+    GError *error = nullptr;
+    SoupStatus status = SOUP_STATUS_NONE;
+    Glib::RefPtr<Glib::ByteArray> data;
+    SoupWebsocketConnection* connection =
+        soup_session_websocket_connect_finish(
+              SOUP_SESSION(source) // SoupSession* session,
+            , result  // GAsyncResult* result
+            , &error); // GError** error
+    if (error) {
+        psc::log::Log::logAdd(psc::log::Level::Error, [&] {
+            return psc::fmt::format("error session {}", error->message);
+        });
+        if (spoonmsg) {
+            spoonmsg->notify(error->message, status, nullptr);
+        }
+        g_error_free(error);
+    }
+    else {
+        if (connection) {
+            psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+                return psc::fmt::format("callback conn {}", static_cast<void*>(connection));
+            });
+        }
+        if (spoonmsg) {
+            SoupMessage* msg = soup_session_get_async_result_message(SOUP_SESSION(source), result);
+            status = soup_message_get_status(msg);
+            psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+                return psc::fmt::format("Got {} url {}", static_cast<int>(status), spoonmsg->get_url());
+            });
+            spoonmsg->notify({}, status, connection);
+        }
+    }
+}
+
+
+void
+SpoonMessageWebSocket::send()
+{
+    auto* msg = soup_message_new(get_method(), get_url().c_str());
+    GCancellable* cancellable = get_cancelable();
+    psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+        return psc::fmt::format("send {} url {} msg {}", get_method(), get_url(), static_cast<void*>(msg));
+    });
+    soup_session_websocket_connect_async(
+        SOUP_SESSION(m_spoonSession->get_session()) // session
+        ,msg                        // message
+        ,"websock client"           // origin
+        ,nullptr                    // char** protocols
+        ,G_PRIORITY_DEFAULT         // priority
+        ,cancellable                // GCancellable* cancellable
+        ,SpoonMessageWebSocket::callback // GAsyncReadyCallback callback
+        ,this);                   // gpointer user_data
+    //std::cout << "SoupMessage::callback connect websock"  << std::endl;
+    g_object_unref(msg);
+}
+
+void
+SpoonMessageWebSocket::notify(const Glib::ustring& error, int status, SoupWebsocketConnection* connection)
+{
+    std::shared_ptr<SpoonWebSocketStream> webStrm;
+    if (connection != nullptr && error.empty() && status == 101) {
+        webStrm = std::make_shared<SpoonWebSocketStream>(connection);
+    }
+    else {
+        std::cout << "SpoonMessageWebSocket::emit error " << error << " status " << status << std::endl;
+    }
+    m_signal_receive.emit(error, status, webStrm);
+}
+
 SpoonMessageStream::SpoonMessageStream(const Glib::ustring& host, const Glib::ustring& path)
 : SpoonMessage(host, path)
 {

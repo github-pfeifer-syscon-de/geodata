@@ -81,10 +81,30 @@ public:
     static constexpr auto URL_PAST_DAY_PATH{"/earthquakes/feed/v1.0/summary/significant_day.geojson"};
     void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
     std::string getName() override {
-        return "UsgsEvents";
+        return "Usgs";
     }
 
      void getEvents() override;
+protected:
+    std::unique_ptr<SpoonSession> m_spoonSession;
+};
+
+class EmscEventsConfig
+    : public GeoEventsConfig
+{
+public:
+    EmscEventsConfig();
+    explicit EmscEventsConfig(const EmscEventsConfig& other) = delete;
+    virtual ~EmscEventsConfig() = default;
+
+    static constexpr auto URL_ESMC_QUERY_HOST{"https://www.seismicportal.eu"};
+    static constexpr auto URL_ESMC_QUERY_PATH{"/fdsnws/event/1/query"};
+    void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
+    std::string getName() override {
+        return "Emsc";
+    }
+
+    void getEvents() override;
 protected:
     std::unique_ptr<SpoonSession> m_spoonSession;
 };

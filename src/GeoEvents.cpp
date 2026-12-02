@@ -31,6 +31,8 @@ GeoEventsConfig::getServices()
     if (services.empty()) {
         auto usgsEventsConfig = std::make_shared<UsgsEventsConfig>();
         services.emplace_back(std::move(usgsEventsConfig));
+        auto esmcEventsConfig = std::make_shared<EmscEventsConfig>();
+        services.emplace_back(std::move(esmcEventsConfig));
     }
     return services;
 }
@@ -95,7 +97,7 @@ GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& msg)
 
 
 UsgsEventsConfig::UsgsEventsConfig()
-: m_spoonSession{std::make_unique<SpoonSession>("Soup client")}
+: m_spoonSession{std::make_unique<SpoonSession>("Usgs events client")}
 {
 }
 
@@ -139,6 +141,61 @@ UsgsEventsConfig::getEvents()
     setLastQuery(); // remember last query
     auto msg = std::make_shared<SpoonMessageStream>(URL_PAST_DAY_HOST, URL_PAST_DAY_PATH);
     msg->signal_receive().connect(sigc::mem_fun(*this, &UsgsEventsConfig::onSignalReceived));
+    m_spoonSession->send(msg);
+}
+
+EmscEventsConfig::EmscEventsConfig()
+: m_spoonSession{std::make_unique<SpoonSession>("Emsc events client")}
+{
+}
+
+void
+EmscEventsConfig::onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message)
+{
+    std::string msg;
+    if (error.empty() ) {
+        if (status == SpoonMessage::OK) {
+            auto* gstream = message->get_stream();
+            if (gstream != nullptr) {
+                try {
+                    JsonHelper jsonHelper;
+                    jsonHelper.load_data(gstream);
+                    GeoJson2 geoJson2;
+                    std::vector<PtrFeature> feats = geoJson2.read(jsonHelper);
+                    notifyGeoEvents(EventType::Quake, feats);
+                    return;
+                }
+                catch (const std::exception& exc) {
+                    msg = std::format("GeoEvent error read json/geo ", exc.what());
+                }
+            }
+            else {
+                msg = "GeoEvent no stream!";
+            }
+        }
+        else {
+            msg = std::format("GeoEvent status {} {}", status, SpoonMessage::decodeStatus(status));
+        }
+    }
+    else {
+        msg = std::format("GeoEvent error {}", error);
+    }
+    notifyGeoError(EventType::Quake, msg);
+}
+
+void
+EmscEventsConfig::getEvents()
+{
+    setLastQuery(); // remember last query
+    // to check parameters: https://seismicportal.eu/fdsn-wsevent.html
+    auto msg = std::make_shared<SpoonMessageStream>(URL_ESMC_QUERY_HOST, URL_ESMC_QUERY_PATH);
+    msg->addQuery("limit", "20");
+    msg->addQuery("minmag", "4");   // minimum magnitude
+    msg->addQuery("format", "json");    // geojson looks fine for
+    auto dt = Glib::DateTime::create_now_utc();
+    dt = dt.add_hours(-8);
+    msg->addQuery("start", dt.format_iso8601());
+    msg->signal_receive().connect(sigc::mem_fun(*this, &EmscEventsConfig::onSignalReceived));
     m_spoonSession->send(msg);
 }
 
