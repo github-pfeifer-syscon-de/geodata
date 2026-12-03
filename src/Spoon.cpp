@@ -310,11 +310,14 @@ SpoonWebSocketStream::message(
 {
     //std::cout << "SpoonWebSocketStream::message type " << type << std::endl;
     if (user_data != nullptr) {
-        // message: (websock_test:23861): GLib-CRITICAL **: 15:17:25.269: g_atomic_ref_count_dec: assertion 'old_value > 0' failed
+        // as the data is owned by caller at least noted here:  https://libsoup.gnome.org/libsoup-3.0/signal.WebsocketConnection.message.html
+        // take a copy
         std::cout << "SpoonWebSocketStream::message unref" << std::endl;
-        GByteArray *bytearr = g_bytes_unref_to_array(bytes);
-        std::cout << "SpoonWebSocketStream::message wrap" << std::endl;
-        auto data = Glib::wrap(bytearr);
+        gsize bytesSize{};
+        const auto* bytesData = reinterpret_cast<const guint8*>(g_bytes_get_data(bytes, &bytesSize));
+        auto data = Glib::ByteArray::create();
+        data->append(bytesData, bytesSize);
+        std::cout << "SpoonWebSocketStream::message wrap size" << bytesSize << std::endl;
         auto strm = reinterpret_cast<SpoonWebSocketStream*>(user_data);
         strm->notify(type, data);
     }
