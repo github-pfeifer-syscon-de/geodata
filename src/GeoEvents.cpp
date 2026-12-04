@@ -144,6 +144,12 @@ UsgsEventsConfig::getEvents()
     m_spoonSession->send(msg);
 }
 
+Glib::ustring
+UsgsEventsConfig::getId(const psc::geo::PtrProperties& props)
+{
+    return props->getString("code");
+}
+
 EmscEventsConfig::EmscEventsConfig()
 : m_spoonSession{std::make_unique<SpoonSession>("Emsc events client")}
 {
@@ -191,12 +197,19 @@ EmscEventsConfig::getEvents()
     auto msg = std::make_shared<SpoonMessageStream>(URL_ESMC_QUERY_HOST, URL_ESMC_QUERY_PATH);
     msg->addQuery("limit", "20");
     msg->addQuery("minmag", "4");   // minimum magnitude
-    msg->addQuery("format", "json");    // geojson looks fine for
+    msg->addQuery("format", "json");    // geojson looks fine for this
     auto dt = Glib::DateTime::create_now_utc();
     dt = dt.add_hours(-8);
     msg->addQuery("start", dt.format_iso8601());
     msg->signal_receive().connect(sigc::mem_fun(*this, &EmscEventsConfig::onSignalReceived));
     m_spoonSession->send(msg);
 }
+
+Glib::ustring
+EmscEventsConfig::getId(const psc::geo::PtrProperties& props)
+{
+    return props->getString("source_id");
+}
+
 
 } /* namespace psc::geo */

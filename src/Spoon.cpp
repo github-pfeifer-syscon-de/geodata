@@ -311,13 +311,11 @@ SpoonWebSocketStream::message(
     //std::cout << "SpoonWebSocketStream::message type " << type << std::endl;
     if (user_data != nullptr) {
         // as the data is owned by caller at least noted here:  https://libsoup.gnome.org/libsoup-3.0/signal.WebsocketConnection.message.html
-        // take a copy
-        std::cout << "SpoonWebSocketStream::message unref" << std::endl;
+        // make a copy
         gsize bytesSize{};
         const auto* bytesData = reinterpret_cast<const guint8*>(g_bytes_get_data(bytes, &bytesSize));
         auto data = Glib::ByteArray::create();
-        data->append(bytesData, bytesSize);
-        std::cout << "SpoonWebSocketStream::message wrap size" << bytesSize << std::endl;
+        data->append(bytesData, static_cast<guint>(bytesSize)); // don't expect messages to crash 32bit length
         auto strm = reinterpret_cast<SpoonWebSocketStream*>(user_data);
         strm->notify(type, data);
     }

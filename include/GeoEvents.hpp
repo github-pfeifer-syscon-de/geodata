@@ -56,6 +56,7 @@ public:
 
     virtual void getEvents() = 0;
     virtual std::string getName() = 0;
+    virtual Glib::ustring getId(const psc::geo::PtrProperties& props) = 0;
 
     static std::vector<std::shared_ptr<GeoEventsConfig>> getServices();
 protected:
@@ -83,6 +84,7 @@ public:
     std::string getName() override {
         return "Usgs";
     }
+    Glib::ustring getId(const psc::geo::PtrProperties& props) override;
 
      void getEvents() override;
 protected:
@@ -103,6 +105,7 @@ public:
     std::string getName() override {
         return "Emsc";
     }
+    Glib::ustring getId(const psc::geo::PtrProperties& props) override;
 
     void getEvents() override;
 protected:

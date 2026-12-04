@@ -35,6 +35,7 @@ WebsockTest::start()
 {
     m_spoonSess = std::make_shared<SpoonSession>("Shoe");
     std::cout << "Spoon created session" << std::endl;
+    // need timer for session to get ready
     m_timer = Glib::signal_timeout().connect_seconds([&] {
         if (!m_spoonStrm) {
             auto spoonmsg = std::make_shared<SpoonMessageWebSocket>("wss://www.seismicportal.eu/", "standing_order/websocket");
@@ -94,7 +95,7 @@ WebsockTest::on_activate()
         m_spoonStrm.reset();
         m_spoonSess.reset();
         main->quit();
-    }, 60*60);
+    }, 5*60);      // as it takes time to see messages arrive (for history see GeoEvent e.g. Emsc)
     main->run();
 }
 
