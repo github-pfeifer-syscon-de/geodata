@@ -20,6 +20,7 @@
 #include <GeoCoordinate.hpp>
 #include <memory>
 #include <vector>
+#include <set>
 
 
 namespace psc::geo {
@@ -129,6 +130,7 @@ public:
     double getDouble(const Glib::ustring& key);
     bool getBool(const Glib::ustring& key);
     Glib::ustring getString(const Glib::ustring& key);
+    std::set<Glib::ustring> getKeys();
 
 protected:
     std::map<Glib::ustring, std::unique_ptr<PropValueBase>> m_properties;

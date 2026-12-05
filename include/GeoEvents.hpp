@@ -18,12 +18,13 @@
 
 #pragma once
 
-#include "GenericGeo.hpp"
 
 #include <Spoon.hpp>
 #include <memory>
 #include <vector>
+#include <chrono>
 
+#include "GenericGeo.hpp"
 #include "Updateable.hpp"
 
 namespace psc::geo {
@@ -53,17 +54,43 @@ public:
 
     void addListener(GeoEventListener* geoEventListener);
     void removeListener(GeoEventListener* geoEventListener);
+    static constexpr auto PROP_MAGNITUDE{"mag"};
 
     virtual void getEvents() = 0;
     virtual std::string getName() = 0;
     virtual Glib::ustring getId(const psc::geo::PtrProperties& props) = 0;
-
+    /**
+     * the settings are just an option not every service cares about them
+     **/
+    void setCountLimit(int32_t countLimit) {
+        m_countLimit = countLimit;
+    }
+    int32_t getCountLimit() {
+        return m_countLimit;
+    }
+    double getMinMagnitude() {
+        return m_minMagnitude;
+    }
+    void setMinMagnitude(double minMagnitude) {
+        m_minMagnitude = minMagnitude;
+    }
+    template<typename Rep, typename Period>
+    void setQueryTimeRange(std::chrono::duration<Rep, Period> interval) {
+        m_queryTimeRange = std::chrono::duration_cast<std::chrono::hours>(interval);
+    }
+    std::chrono::hours getQueryTimeRange()  {
+        return m_queryTimeRange;
+    }
+    virtual Glib::ustring getInfo(const PtrProperties& props) = 0;
     static std::vector<std::shared_ptr<GeoEventsConfig>> getServices();
 protected:
     static std::vector<std::shared_ptr<GeoEventsConfig>> services;
     std::vector<GeoEventListener*> m_geoEventListeners;
     void notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events);
     void notifyGeoError(EventType eventType,  const std::string& msg);
+    std::chrono::hours m_queryTimeRange{12};
+    int32_t m_countLimit{50};
+    double m_minMagnitude{3.0};
 
 };
 
@@ -84,7 +111,13 @@ public:
     std::string getName() override {
         return "Usgs";
     }
+    static constexpr auto PROP_CODE{"code"};
+    static constexpr auto PROP_TIME{"time"};
+    static constexpr auto PROP_PLACE{"place"};
+    static constexpr auto PROP_URL{"url"};
+    static constexpr auto MS_TO_SEC{1000l};
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
+    Glib::ustring getInfo(const PtrProperties& props) override;
 
      void getEvents() override;
 protected:
@@ -92,8 +125,7 @@ protected:
 };
 
 class EmscEventsConfig
-    : public GeoEventsConfig
-{
+    : public GeoEventsConfig {
 public:
     EmscEventsConfig();
     explicit EmscEventsConfig(const EmscEventsConfig& other) = delete;
@@ -106,6 +138,13 @@ public:
         return "Emsc";
     }
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
+    static constexpr auto PROP_SOURCE_ID{"source_id"};
+    static constexpr auto PROP_UNID{"unid"};
+    static constexpr auto PROP_DEPTH{"depth"};
+    static constexpr auto PROP_TIME{"time"};
+    static constexpr auto PROP_REGION{"flynn_region"};
+
+    Glib::ustring getInfo(const PtrProperties& props) override;
 
     void getEvents() override;
 protected:

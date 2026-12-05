@@ -135,6 +135,62 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
     notifyGeoError(EventType::Quake, msg);
 }
 
+/*
+ id: 6000ufsm
+   point lon -179.641 lat -21.8333
+   string alert=green
+   string code=6000ufsm
+   string detail=https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/us6000ufsm.geojson
+   double dmin=4.611
+   int gap=20
+   string ids=,us6000ufsm,
+   double mag=6.4
+   string magType=mww
+   double mmi=2.128
+   string net=us
+   int nst=106
+   string place=Fiji region
+   double rms=0.98
+   int sig=630
+   string sources=,us,
+   string status=reviewed
+   int time=1796422557515
+   string title=M 6.4 - Fiji region
+   int tsunami=0
+   string type=earthquake
+   string types=,ground-failure,losspager,moment-tensor,origin,phase-data,shakemap,
+   int updated=1796451642988
+   string url=https://earthquake.usgs.gov/earthquakes/eventpage/us6000ufsm
+   // the link states a depth of 571km no infos on this here
+ */
+Glib::ustring
+UsgsEventsConfig::getInfo(const PtrProperties& props)
+{
+    Glib::ustring info;
+
+    if (props->getType(PROP_CODE) == ValueType::String) {
+        info += "id=" + props->getString(PROP_CODE) + "\n";
+    }
+    if (props->getType(PROP_MAGNITUDE) == ValueType::Double) {
+        info += "magnitude=" + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
+    }
+    //if (props->getType(PROP_DEPTH) == ValueType::Double) {
+    //    info = "depth=" + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
+    //}
+    if (props->getType(PROP_TIME) == ValueType::Integer) {
+        auto unixTime = props->getInteger(PROP_TIME);
+        auto dt = Glib::DateTime::create_now_utc(unixTime/MS_TO_SEC);   // the value is ms here we need seconds
+        info += "time=" + dt.format_iso8601() + "\n";
+    }
+    if (props->getType(PROP_PLACE) == ValueType::String) {
+        info += "region=" + props->getString(PROP_PLACE) + "\n";
+    }
+    if (props->getType(PROP_URL) == ValueType::String) {
+        info += "link=" + props->getString(PROP_URL) + "\n";
+    }
+    return info;
+}
+
 void
 UsgsEventsConfig::getEvents()
 {
@@ -145,9 +201,9 @@ UsgsEventsConfig::getEvents()
 }
 
 Glib::ustring
-UsgsEventsConfig::getId(const psc::geo::PtrProperties& props)
+UsgsEventsConfig::getId(const PtrProperties& props)
 {
-    return props->getString("code");
+    return props->getString(PROP_CODE);
 }
 
 EmscEventsConfig::EmscEventsConfig()
@@ -195,20 +251,60 @@ EmscEventsConfig::getEvents()
     setLastQuery(); // remember last query
     // to check parameters: https://seismicportal.eu/fdsn-wsevent.html
     auto msg = std::make_shared<SpoonMessageStream>(URL_ESMC_QUERY_HOST, URL_ESMC_QUERY_PATH);
-    msg->addQuery("limit", "20");
-    msg->addQuery("minmag", "4");   // minimum magnitude
+    msg->addQuery("limit", std::to_string(m_countLimit));
+    auto minMagnitude = std::format("{:.2f}", m_minMagnitude);
+    msg->addQuery("minmag", minMagnitude);   // minimum magnitude
     msg->addQuery("format", "json");    // geojson looks fine for this
     auto dt = Glib::DateTime::create_now_utc();
-    dt = dt.add_hours(-8);
+    dt = dt.add_hours(-static_cast<int>(m_queryTimeRange.count())); // suppose int hours will be enough
     msg->addQuery("start", dt.format_iso8601());
     msg->signal_receive().connect(sigc::mem_fun(*this, &EmscEventsConfig::onSignalReceived));
     m_spoonSession->send(msg);
 }
 
 Glib::ustring
-EmscEventsConfig::getId(const psc::geo::PtrProperties& props)
+EmscEventsConfig::getId(const PtrProperties& props)
 {
-    return props->getString("source_id");
+    return props->getString(PROP_SOURCE_ID);
+}
+
+/* props:
+ * point lon -90.312 lat 14.442
+   string auth=INET
+   double depth=3
+   string evtype=ke
+   string flynn_region=GUATEMALA
+   string lastupdate=2026-12-05T12:29:20.703164Z
+   double lat=14.442
+   double lon=-90.312
+   double mag=3.5
+   string magtype=m
+   string source_catalog=EMSC-RTS
+   string source_id=2100163
+   string time=2026-12-05T12:20:40.0Z
+   string unid=20261205_0000163
+ */
+Glib::ustring
+EmscEventsConfig::getInfo(const PtrProperties& props)
+{
+    std::string info;
+    if (props->getType(PROP_UNID) == ValueType::String) {
+        info += "id=" + props->getString(PROP_UNID) + "\n";
+    }
+    if (props->getType(PROP_MAGNITUDE) == ValueType::Double) {
+        info += "magnitude=" + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
+    }
+    if (props->getType(PROP_DEPTH) == ValueType::Double) {
+        info += "depth=" + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
+    }
+    if (props->getType(PROP_TIME) == ValueType::String) {
+        info += "time=" + props->getString(PROP_TIME) + "\n";
+    }
+    if (props->getType(PROP_REGION) == ValueType::String) {
+        info += "region=" + props->getString(PROP_REGION) + "\n";
+    }
+
+    return info;
 }
 
 

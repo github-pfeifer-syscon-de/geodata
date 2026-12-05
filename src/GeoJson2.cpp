@@ -54,16 +54,17 @@ JsonProperties::JsonProperties(JsonObject* propObj, const std::string& ctx)
                 m_properties.emplace(smemberName, std::move(uptr));
             }
             else {
-                auto msg = std::format( "GeoJson2 {} property {} unhandeld value-type {}",  ctx,  smemberName, static_cast<int>(valType));
-                std::cout << msg << std::endl;  // there might be more types
+                auto msg = std::format( "JsonProperties::JsonProperties {} property {} unhandeld value-type {}",  ctx,  smemberName, static_cast<int>(valType));
+                std::cout << msg << std::endl;  // there might be more types?
             }
         }
         else if (nodeType == JSON_NODE_NULL) {
             //m_properties.insert(std::pair(smemberName, ""));
         }
         else {
-            auto msg = std::format( "GeoJson2 {} property {} unhandeld node-type {}",  ctx,  smemberName, static_cast<int>(nodeType));
-            throw Json2Exception(msg);
+            auto msg = std::format( "JsonProperties::JsonProperties {} property {} unhandeld node-type {}",  ctx,  smemberName, static_cast<int>(nodeType));
+            std::cout << msg << std::endl;
+            //throw Json2Exception(msg);
         }
     }
     g_list_free(values);
@@ -134,6 +135,16 @@ Properties::getString(const Glib::ustring& key)
         }
     }
     return "";
+}
+
+std::set<Glib::ustring>
+Properties::getKeys()
+{
+    std::set<Glib::ustring> keys;
+    for (auto& prop : m_properties) {
+        keys.insert(prop.first);
+    }
+    return keys;
 }
 
 GeoCoordinate

@@ -24,9 +24,11 @@
 #include <memory>
 
 #include "Spoon.hpp"
+#include "GeoEvents.hpp"
 
 class WebsockTest
 : public Gio::Application
+, public psc::geo::GeoEventListener
 {
 public:
     WebsockTest();
@@ -34,6 +36,8 @@ public:
     virtual ~WebsockTest() = default;
 
     void notifyError(const Glib::ustring& error, int status);
+    void notifyGeoEvents(psc::geo::EventType eventType, const std::vector<psc::geo::PtrFeature>& events) override;
+    void notifyGeoError(psc::geo::EventType eventType, const std::string& error) override;
 
     void on_activate() override;
     int getResult();
@@ -47,4 +51,5 @@ private:
     std::shared_ptr<SpoonSession> m_spoonSess;
     std::shared_ptr<SpoonWebSocketStream> m_spoonStrm;
     sigc::connection m_timer;
+     std::shared_ptr<psc::geo::GeoEventsConfig> m_geoEventsConfig;
 };
