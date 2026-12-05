@@ -137,12 +137,13 @@ Properties::getString(const Glib::ustring& key)
     return "";
 }
 
-std::set<Glib::ustring>
+std::map<Glib::ustring, psc::geo::ValueType>
 Properties::getKeys()
 {
-    std::set<Glib::ustring> keys;
+    std::map<Glib::ustring, psc::geo::ValueType> keys;
     for (auto& prop : m_properties) {
-        keys.insert(prop.first);
+        auto& val = prop.second;
+        keys.insert(std::pair(prop.first, val->getValueType()));
     }
     return keys;
 }

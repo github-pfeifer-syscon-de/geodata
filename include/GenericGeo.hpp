@@ -130,7 +130,7 @@ public:
     double getDouble(const Glib::ustring& key);
     bool getBool(const Glib::ustring& key);
     Glib::ustring getString(const Glib::ustring& key);
-    std::set<Glib::ustring> getKeys();
+    std::map<Glib::ustring, psc::geo::ValueType> getKeys();
 
 protected:
     std::map<Glib::ustring, std::unique_ptr<PropValueBase>> m_properties;

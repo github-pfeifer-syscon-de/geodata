@@ -89,13 +89,14 @@ WebsockTest::notifyGeoEvents(psc::geo::EventType eventType, const std::vector<ps
         else {
             std::cout << "   There is no point..." << std::endl;
         }
-        if (true) {
+        if (false) {
             std::cout << "Info " << m_geoEventsConfig->getInfo(prop) << std::endl;
         }
         else {
             auto keys = prop->getKeys();
-            for (const auto& key : keys) {
-                auto type = prop->getType(key);
+            for (const auto& entry : keys) {
+                auto key = entry.first;
+                auto type = entry.second;
                 switch (type) {
                 case psc::geo::ValueType::Boolean:
                     std::cout << "   bool " << key << "=" << std::boolalpha << prop->getBool(key) << std::endl;
@@ -108,6 +109,9 @@ WebsockTest::notifyGeoEvents(psc::geo::EventType eventType, const std::vector<ps
                     break;
                 case psc::geo::ValueType::String:
                     std::cout << "   string " << key << "="  << prop->getString(key) << std::endl;
+                    break;
+                default:
+                    std::cout << "Unknown type " << static_cast<int>(type) << std::endl;
                     break;
                 }
             }
