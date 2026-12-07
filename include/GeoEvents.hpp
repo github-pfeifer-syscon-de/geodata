@@ -90,7 +90,7 @@ protected:
     void notifyGeoError(EventType eventType,  const std::string& msg);
     std::chrono::hours m_queryTimeRange{12};
     int32_t m_countLimit{50};
-    double m_minMagnitude{3.0};
+    double m_minMagnitude{4.0};
 
 };
 
@@ -106,7 +106,8 @@ public:
     explicit UsgsEventsConfig(const UsgsEventsConfig& other) = delete;
     virtual ~UsgsEventsConfig() = default;
     static constexpr auto URL_PAST_DAY_HOST{"https://earthquake.usgs.gov"};
-    static constexpr auto URL_PAST_DAY_PATH{"/earthquakes/feed/v1.0/summary/significant_day.geojson"};
+    // alternative only us: significant_day.geojson
+    static constexpr auto URL_PAST_DAY_PATH{"/earthquakes/feed/v1.0/summary/4.5_day.geojson"};
     void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
     std::string getName() override {
         return "Usgs";
@@ -118,9 +119,14 @@ public:
     static constexpr auto MS_TO_SEC{1000l};
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
     Glib::ustring getInfo(const PtrProperties& props) override;
-
+    static Glib::DateTime getDateTime(const PtrProperties& props);
+    static std::chrono::hours toHours(Glib::TimeSpan timeSpan) {
+        return std::chrono::hours(timeSpan / G_TIME_SPAN_HOUR);
+    }
      void getEvents() override;
 protected:
+    void filter(std::vector<PtrFeature>& features);
+
     std::unique_ptr<SpoonSession> m_spoonSession;
 };
 

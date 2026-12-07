@@ -101,10 +101,15 @@ Properties::getDouble(const Glib::ustring& key)
     auto iter = m_properties.find(key);
     if (iter != m_properties.end()) {
         auto& val = iter->second;
+        auto iVal = dynamic_cast<PropValueInt*>(val.get());
+        if (iVal != nullptr) {  // incomming values without decimal may be recognized as integer
+            return static_cast<double>(iVal->get());
+        }
         auto dVal = dynamic_cast<PropValueDouble*>(val.get()); // since uniqueptr allows no casting ... stealing should be ok
         if (dVal != nullptr) {
             return dVal->get();
         }
+
     }
     return 0.0;
 }

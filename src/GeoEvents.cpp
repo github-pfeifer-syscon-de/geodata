@@ -101,6 +101,37 @@ UsgsEventsConfig::UsgsEventsConfig()
 {
 }
 
+// filter entries "manually"
+void
+UsgsEventsConfig::filter(std::vector<PtrFeature>& feats)
+{
+    auto nowUtc = Glib::DateTime::create_now_utc();
+    auto queryHours = getQueryTimeRange();
+    for (auto iter = feats.begin(); iter != feats.end(); ) {
+        auto feat = *iter;
+        auto props = feat->getProperties();
+        auto mag = props->getDouble(PROP_MAGNITUDE);
+        bool use{true};
+        if (mag < getMinMagnitude()) {
+            use = false;
+        }
+        if (props->getType(PROP_TIME) == ValueType::Integer) {
+            auto dt = getDateTime(props);
+            auto diff = nowUtc.difference(dt);
+            auto hours = toHours(diff);
+            if (hours > queryHours) {
+                use = false;
+            }
+        }
+        if (!use) {
+            iter = feats.erase(iter);
+        }
+        else {
+            ++iter;
+        }
+    }
+}
+
 void
 UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message)
 {
@@ -114,6 +145,7 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
                     jsonHelper.load_data(gstream);
                     GeoJson2 geoJson2;
                     std::vector<PtrFeature> feats = geoJson2.read(jsonHelper);
+                    filter(feats);
                     notifyGeoEvents(EventType::Quake, feats);
                     return;
                 }
@@ -135,6 +167,12 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
     notifyGeoError(EventType::Quake, msg);
 }
 
+Glib::DateTime
+UsgsEventsConfig::getDateTime(const PtrProperties& props)
+{
+    auto unixTime = props->getInteger(PROP_TIME);
+    return Glib::DateTime::create_now_utc(unixTime / MS_TO_SEC);   // the value is ms here we need seconds
+}
 /*
  id: 6000ufsm
    point lon -179.641 lat -21.8333
@@ -167,26 +205,22 @@ Glib::ustring
 UsgsEventsConfig::getInfo(const PtrProperties& props)
 {
     Glib::ustring info;
-
     if (props->getType(PROP_CODE) == ValueType::String) {
-        info += "id=" + props->getString(PROP_CODE) + "\n";
+        info += "id: " + props->getString(PROP_CODE) + "\n";
     }
-    if (props->getType(PROP_MAGNITUDE) == ValueType::Double) {
-        info += "magnitude=" + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
-    }
+    info += "magnitude: " + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
     //if (props->getType(PROP_DEPTH) == ValueType::Double) {
     //    info = "depth=" + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
     //}
     if (props->getType(PROP_TIME) == ValueType::Integer) {
-        auto unixTime = props->getInteger(PROP_TIME);
-        auto dt = Glib::DateTime::create_now_utc(unixTime/MS_TO_SEC);   // the value is ms here we need seconds
-        info += "time=" + dt.format_iso8601() + "\n";
+        auto dt = getDateTime(props);
+        info += "time: " + (dt ? dt.format_iso8601() : "") + "\n";
     }
     if (props->getType(PROP_PLACE) == ValueType::String) {
-        info += "region=" + props->getString(PROP_PLACE) + "\n";
+        info += "region: " + props->getString(PROP_PLACE) + "\n";
     }
     if (props->getType(PROP_URL) == ValueType::String) {
-        info += "link=" + props->getString(PROP_URL) + "\n";
+        info += "link: " + props->getString(PROP_URL) + "\n";
     }
     return info;
 }
@@ -287,21 +321,21 @@ EmscEventsConfig::getId(const PtrProperties& props)
 Glib::ustring
 EmscEventsConfig::getInfo(const PtrProperties& props)
 {
-    std::string info;
+    Glib::ustring info;
     if (props->getType(PROP_UNID) == ValueType::String) {
-        info += "id=" + props->getString(PROP_UNID) + "\n";
+        info += "id: " + props->getString(PROP_UNID) + "\n";
     }
     if (props->getType(PROP_MAGNITUDE) == ValueType::Double) {
-        info += "magnitude=" + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
+        info += "magnitude: " + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
     }
     if (props->getType(PROP_DEPTH) == ValueType::Double) {
-        info += "depth=" + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
+        info += "depth: " + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
     }
     if (props->getType(PROP_TIME) == ValueType::String) {
-        info += "time=" + props->getString(PROP_TIME) + "\n";
+        info += "time: " + props->getString(PROP_TIME) + "\n";
     }
     if (props->getType(PROP_REGION) == ValueType::String) {
-        info += "region=" + props->getString(PROP_REGION) + "\n";
+        info += "region: " + props->getString(PROP_REGION) + "\n";
     }
 
     return info;

@@ -89,7 +89,7 @@ WebsockTest::notifyGeoEvents(psc::geo::EventType eventType, const std::vector<ps
         else {
             std::cout << "   There is no point..." << std::endl;
         }
-        if (false) {
+        if (true) {
             std::cout << "Info " << m_geoEventsConfig->getInfo(prop) << std::endl;
         }
         else {
