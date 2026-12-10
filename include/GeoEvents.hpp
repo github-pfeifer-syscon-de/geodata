@@ -86,6 +86,7 @@ public:
 protected:
     static std::vector<std::shared_ptr<GeoEventsConfig>> services;
     std::vector<GeoEventListener*> m_geoEventListeners;
+    bool isListening(EventType eventType, const std::string& msg);
     void notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events);
     void notifyGeoError(EventType eventType,  const std::string& msg);
     std::chrono::hours m_queryTimeRange{12};

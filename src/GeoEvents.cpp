@@ -64,33 +64,36 @@ GeoEventsConfig::removeListener(GeoEventListener* geoEventListener)
     }
 }
 
+bool
+GeoEventsConfig::isListening(
+      EventType eventType
+    , const std::string& msg)
+{
+if (m_geoEventListeners.empty()) {
+    std::cout << "GeoEventsConfig::notifyGeoEvents"
+              << " eventType " << static_cast<int>(eventType)
+              << msg
+              << " no one is listening!" << std::endl;
+    return false;
+}
+    return true;
+}
+
 void
 GeoEventsConfig::notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events)
 {
-    if (m_geoEventListeners.empty()) {
-        std::cout << "GeoEventsConfig::notifyGeoEvents"
-                  << " eventType " << static_cast<int>(eventType)
-                  << " events " << events.size()
-                  << " No one is listening!" << std::endl;
-        return;
-    }
+    isListening(eventType, std::format(" events {}", events.size()));
     for (auto* geoEventListener : m_geoEventListeners) {
         geoEventListener->notifyGeoEvents(eventType, events);
     }
 }
 
 void
-GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& msg)
+GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& error)
 {
-    if (m_geoEventListeners.empty()) {
-        std::cout << "GeoEventsConfig::notifyGeoError"
-                  << " eventType " << static_cast<int>(eventType)
-                  << " msg " << msg
-                  << " No one is listening!" << std::endl;
-        return;
-    }
+    isListening(eventType, " error " + error);
     for (auto* geoEventListener : m_geoEventListeners) {
-        geoEventListener->notifyGeoError(eventType, msg);
+        geoEventListener->notifyGeoError(eventType, error);
     }
 
 }
@@ -115,7 +118,7 @@ UsgsEventsConfig::filter(std::vector<PtrFeature>& feats)
         if (mag < getMinMagnitude()) {
             use = false;
         }
-        if (props->getType(PROP_TIME) == ValueType::Integer) {
+        if (use && props->getType(PROP_TIME) == ValueType::Integer) {
             auto dt = getDateTime(props);
             auto diff = nowUtc.difference(dt);
             auto hours = toHours(diff);
@@ -205,6 +208,7 @@ Glib::ustring
 UsgsEventsConfig::getInfo(const PtrProperties& props)
 {
     Glib::ustring info;
+    info.reserve(256);
     if (props->getType(PROP_CODE) == ValueType::String) {
         info += "id: " + props->getString(PROP_CODE) + "\n";
     }
@@ -325,9 +329,7 @@ EmscEventsConfig::getInfo(const PtrProperties& props)
     if (props->getType(PROP_UNID) == ValueType::String) {
         info += "id: " + props->getString(PROP_UNID) + "\n";
     }
-    if (props->getType(PROP_MAGNITUDE) == ValueType::Double) {
-        info += "magnitude: " + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
-    }
+    info += "magnitude: " + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
     if (props->getType(PROP_DEPTH) == ValueType::Double) {
         info += "depth: " + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
     }
