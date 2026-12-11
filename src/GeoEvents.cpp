@@ -233,10 +233,22 @@ void
 UsgsEventsConfig::getEvents()
 {
     setLastQuery(); // remember last query
-    auto msg = std::make_shared<SpoonMessageStream>(URL_PAST_DAY_HOST, URL_PAST_DAY_PATH);
+    const char* link{};
+    const auto minMagnitude = getMinMagnitude();
+    for (USGS_LINK usgs_link: UsgsEventsConfig::usgs_links) {
+        if (usgs_link.magnMin < minMagnitude) {     // lookup link to match config
+            link = usgs_link.link;
+            break;
+        }
+    }
+    if (link == nullptr) {
+        link = UsgsEventsConfig::usgs_links[sizeof(UsgsEventsConfig::usgs_links) - 1].link;
+    }
+    auto msg = std::make_shared<SpoonMessageStream>(URL_PAST_DAY_HOST, link);
     msg->signal_receive().connect(sigc::mem_fun(*this, &UsgsEventsConfig::onSignalReceived));
     m_spoonSession->send(msg);
 }
+
 
 Glib::ustring
 UsgsEventsConfig::getId(const PtrProperties& props)

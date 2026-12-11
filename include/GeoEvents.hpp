@@ -97,8 +97,12 @@ protected:
 
 using PtrGeoEventsConfig = std::shared_ptr<GeoEventsConfig>;
 
+struct USGS_LINK {
+    const double magnMin;
+    const char* link;
+};
 
-// this is a crude implementation and notifies only one listener (last passed getEvents)
+
 class UsgsEventsConfig
 : public GeoEventsConfig
 {
@@ -107,8 +111,6 @@ public:
     explicit UsgsEventsConfig(const UsgsEventsConfig& other) = delete;
     virtual ~UsgsEventsConfig() = default;
     static constexpr auto URL_PAST_DAY_HOST{"https://earthquake.usgs.gov"};
-    // alternative only us: significant_day.geojson
-    static constexpr auto URL_PAST_DAY_PATH{"/earthquakes/feed/v1.0/summary/4.5_day.geojson"};
     void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
     std::string getName() override {
         return "Usgs";
@@ -125,6 +127,21 @@ public:
         return std::chrono::hours(timeSpan / G_TIME_SPAN_HOUR);
     }
      void getEvents() override;
+    static constexpr USGS_LINK usgs_links[] {
+        USGS_LINK {
+            .magnMin{4.5},
+            .link {"/earthquakes/feed/v1.0/summary/4.5_day.geojson"},
+        },
+        USGS_LINK {
+            .magnMin{2.5},
+            .link{"/earthquakes/feed/v1.0/summary/2.5_day.geojson"},
+        },
+        USGS_LINK {
+            .magnMin{1.0},
+            .link{"/earthquakes/feed/v1.0/summary/1.0_day.geojson"},
+        },
+    };
+
 protected:
     void filter(std::vector<PtrFeature>& features);
 
