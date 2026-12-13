@@ -158,8 +158,9 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
 Glib::DateTime
 UsgsEventsConfig::getDateTime(const PtrProperties& props)
 {
-    auto unixTime = props->getInteger(PROP_TIME);
-    return Glib::DateTime::create_now_utc(unixTime / MS_TO_SEC);   // the value is ms here we need seconds
+    auto unixTimeMs = std::chrono::milliseconds(props->getInteger(PROP_TIME));
+    auto unixTimeSec = std::chrono::duration_cast<std::chrono::seconds>(unixTimeMs);
+    return Glib::DateTime::create_now_utc(unixTimeSec.count());
 }
 /*
  id: 6000ufsm
@@ -209,7 +210,8 @@ UsgsEventsConfig::getInfo(const PtrProperties& props)
         info += "region: " + props->getString(PROP_PLACE) + "\n";
     }
     if (props->getType(PROP_URL) == ValueType::String) {
-        info += "link: " + props->getString(PROP_URL) + "\n";
+        auto url = props->getString(PROP_URL);
+        info += "link: <a href=\"" + url + "\">" + url + "</a>\n";
     }
     return info;
 }

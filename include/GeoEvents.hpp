@@ -119,7 +119,6 @@ public:
     static constexpr auto PROP_TIME{"time"};
     static constexpr auto PROP_PLACE{"place"};
     static constexpr auto PROP_URL{"url"};
-    static constexpr auto MS_TO_SEC{1000l};
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
     Glib::ustring getInfo(const PtrProperties& props) override;
     static Glib::DateTime getDateTime(const PtrProperties& props);
