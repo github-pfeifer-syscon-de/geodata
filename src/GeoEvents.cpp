@@ -19,6 +19,7 @@
 #include <iostream>
 #include <JsonHelper.hpp>
 #include <GeoJson2.hpp>
+#include <algorithm>
 
 #include "GeoEvents.hpp"
 
@@ -40,11 +41,12 @@ GeoEventsConfig::getServices()
 void
 GeoEventsConfig::addListener(GeoEventListener* geoEventListener)
 {
-    for (auto* geoEventLsnr : m_geoEventListeners) {
-        if (geoEventLsnr == geoEventListener) {
-            std::cout << "Already listened!" << std::endl;
-            return;
-        }
+    auto alreadyContained = std::ranges::find_if(m_geoEventListeners, [&](const auto& geoEventLsnr)->bool {
+        return (geoEventLsnr == geoEventListener);
+    });
+    if (alreadyContained != m_geoEventListeners.end()) {
+        std::cout << "Already listened!" << std::endl;
+        return;
     }
     m_geoEventListeners.push_back(geoEventListener);
 }
@@ -52,16 +54,11 @@ GeoEventsConfig::addListener(GeoEventListener* geoEventListener)
 void
 GeoEventsConfig::removeListener(GeoEventListener* geoEventListener)
 {
-    for (auto iter = m_geoEventListeners.begin(); iter != m_geoEventListeners.end(); ) {
-        auto* geoEventLsnr = *iter;
-        if (geoEventLsnr == geoEventListener) {
-            iter = m_geoEventListeners.erase(iter);
-            break;
-        }
-        else {
-            ++iter;
-        }
-    }
+    auto toRemove = std::ranges::remove_if(m_geoEventListeners,
+        [&] (const psc::geo::GeoEventListener* geoEventLsnr) -> bool {
+        return (geoEventLsnr == geoEventListener);
+    });
+    m_geoEventListeners.erase(toRemove.begin(), m_geoEventListeners.end());
 }
 
 bool
@@ -69,13 +66,13 @@ GeoEventsConfig::isListening(
       EventType eventType
     , const std::string& msg)
 {
-if (m_geoEventListeners.empty()) {
-    std::cout << "GeoEventsConfig::notifyGeoEvents"
-              << " eventType " << static_cast<int>(eventType)
-              << msg
-              << " no one is listening!" << std::endl;
-    return false;
-}
+    if (m_geoEventListeners.empty()) {
+        std::cout << "GeoEventsConfig::notifyGeoEvents"
+                  << " eventType " << static_cast<int>(eventType)
+                  << msg
+                  << " no one is listening!" << std::endl;
+        return false;
+    }
     return true;
 }
 
@@ -83,19 +80,18 @@ void
 GeoEventsConfig::notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events)
 {
     isListening(eventType, std::format(" events {}", events.size()));
-    for (auto* geoEventListener : m_geoEventListeners) {
-        geoEventListener->notifyGeoEvents(eventType, events);
-    }
+    std::ranges::for_each(m_geoEventListeners, [&] (psc::geo::GeoEventListener* geoEventLsnr) {
+        geoEventLsnr->notifyGeoEvents(eventType, events);
+    });
 }
 
 void
 GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& error)
 {
     isListening(eventType, " error " + error);
-    for (auto* geoEventListener : m_geoEventListeners) {
-        geoEventListener->notifyGeoError(eventType, error);
-    }
-
+    std::ranges::for_each(m_geoEventListeners, [&] (psc::geo::GeoEventListener* geoEventLsnr) {
+        geoEventLsnr->notifyGeoError(eventType, error);
+    });
 }
 
 
@@ -108,31 +104,20 @@ UsgsEventsConfig::UsgsEventsConfig()
 void
 UsgsEventsConfig::filter(std::vector<PtrFeature>& feats)
 {
-    auto nowUtc = Glib::DateTime::create_now_utc();
-    auto queryHours = getQueryTimeRange();
-    for (auto iter = feats.begin(); iter != feats.end(); ) {
-        auto feat = *iter;
+     auto nowUtc = Glib::DateTime::create_now_utc();
+     auto queryHours = getQueryTimeRange();
+     auto queryFrom = nowUtc.add_hours(-static_cast<int>(queryHours.count()));
+     auto rmRange = std::ranges::remove_if(feats
+         , [&](const PtrFeature& feat)->bool {
         auto props = feat->getProperties();
         auto mag = props->getDouble(PROP_MAGNITUDE);
-        bool use{true};
         if (mag < getMinMagnitude()) {
-            use = false;
+            return true;
         }
-        if (use && props->getType(PROP_TIME) == ValueType::Integer) {
-            auto dt = getDateTime(props);
-            auto diff = nowUtc.difference(dt);
-            auto hours = toHours(diff);
-            if (hours > queryHours) {
-                use = false;
-            }
-        }
-        if (!use) {
-            iter = feats.erase(iter);
-        }
-        else {
-            ++iter;
-        }
-    }
+        auto dt = getDateTime(props);
+        return (dt.compare(queryFrom) < 0);
+    });
+    feats.erase(rmRange.begin(), feats.end());
 }
 
 void
@@ -235,13 +220,13 @@ UsgsEventsConfig::getEvents()
     setLastQuery(); // remember last query
     const char* link{};
     const auto minMagnitude = getMinMagnitude();
-    for (USGS_LINK usgs_link: UsgsEventsConfig::usgs_links) {
-        if (usgs_link.magnMin < minMagnitude) {     // lookup link to match config
-            link = usgs_link.link;
-            break;
-        }
+    auto match = std::ranges::find_if(UsgsEventsConfig::usgs_links, [&] (const USGS_LINK& usgs_link) -> bool {
+        return (usgs_link.magnMin < minMagnitude); // lookup link to match config
+    });
+    if (match != std::end(UsgsEventsConfig::usgs_links)) {
+       link = match->link;
     }
-    if (link == nullptr) {
+    else {  // use last if none matched
         link = UsgsEventsConfig::usgs_links[sizeof(UsgsEventsConfig::usgs_links) - 1].link;
     }
     auto msg = std::make_shared<SpoonMessageStream>(URL_PAST_DAY_HOST, link);
