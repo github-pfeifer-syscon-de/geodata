@@ -7,7 +7,7 @@ At the moment the following satellite image services are supported:
   <li>EumetSat, with some close to real time images</li>
   <li>Deutscher Wetterdienst, with a surprisingly wide coverage (but for some we lack the coordinate transform magic)</li>
 </ul>
-Additional services supporting WebMapService should be easy to add.
+Additional services supporting WebMapService should be easy to add see glglobe for some interface.
 
 ## Flight data
 
@@ -19,6 +19,15 @@ At the moment only Opensky is supported as it is freely available.
 The Klm-format is prove of concept with limited support ~geoJson.
 The compressed variant is not supported to keep the dependencies 
 at bay.
+
+## Geo-Events
+
+As source for Geo-Events (a.k.a earthquakes are the only supported type at the moment).
+<ul>
+  <li> usgs (https://www.usgs.gov/programs/earthquake-hazards/earthquakes)
+  <li> emsc (https://www.emsc-csem.org/)
+</ul>
+(Some do not support time ranges exceeding a day.)
 
 ## Build
 
