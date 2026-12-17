@@ -24,6 +24,51 @@
 
 #include "Weather.hpp"
 
+std::string
+WeatherConsumerError::getStream2Ascii(GInputStream *stream)
+{
+    std::string ascii;
+    if (stream != nullptr) {
+        GError *error = nullptr;
+        std::array<unsigned char, READ_BUF_SIZE> buf;
+        while (true) {
+            gssize len = g_input_stream_read(stream, buf.data(), buf.size(), nullptr, &error);
+            if (len <= 0) {
+                break;
+            }
+            if (error) {
+                psc::log::Log::logAdd(psc::log::Level::Error, [&] {
+                    return psc::fmt::format("Error reading http {}", error->message);
+                });
+                g_error_free(error);
+                break;
+            }
+            bool isAscii{true};
+            for (gssize i = 0; i < len; ++i) {
+                auto c = buf[i];
+                if ((c < ' ' || c > '~')    // this won't work for utf-8
+                 && c != '\r' && c != '\n') {
+                    isAscii = false;
+                    break;
+                 }
+            }
+            if (isAscii) {
+                std::string_view part(reinterpret_cast<char*>(buf.data()), len);
+                ascii += part;
+            }
+            else {
+                ascii = "";
+                break;
+            }
+        }
+        if (!g_input_stream_is_closed(stream)) {
+            g_input_stream_close(stream, nullptr, nullptr);
+        }
+    }
+    return ascii;
+}
+
+
 WebMapServiceConf::WebMapServiceConf(const Glib::ustring& name, const Glib::ustring& address, int delay_sec, const Glib::ustring& type, bool viewCurrentTime)
 : m_name{name}
 , m_address{address}
@@ -50,9 +95,9 @@ WeatherImageRequest::get_pixbuf()
         try {
             Glib::RefPtr<Gdk::PixbufLoader> loader = Gdk::PixbufLoader::create();
             GError *error = nullptr;
-            unsigned char data[8192];
+            std::array<unsigned char, READ_BUF_SIZE> buf;
             while (true) {
-                gssize len = g_input_stream_read(stream, data, sizeof(data), nullptr, &error);
+                gssize len = g_input_stream_read(stream, buf.data(), buf.size(), nullptr, &error);
                 if (len <= 0) {
                     break;
                 }
@@ -63,12 +108,14 @@ WeatherImageRequest::get_pixbuf()
                     g_error_free(error);
                     break;
                 }
-                loader->write(data, len);
+                loader->write(buf.data(), len);
             }
             psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
                 return psc::fmt::format("pixbuf close {}", static_cast<void*>(stream));
             });
-            g_input_stream_close(stream, nullptr, nullptr);
+            if (!g_input_stream_is_closed(stream)) {
+                g_input_stream_close(stream, nullptr, nullptr);
+            }
             loader->close();
             return loader->get_pixbuf();
         }
@@ -130,12 +177,12 @@ void Weather::logMsg(
 void
 Weather::inst_on_image_callback(const Glib::ustring& error, int status, SpoonMessageStream* message)
 {
-    if (!error.empty()) {
-        logMsg(psc::log::Level::Warn, Glib::ustring::sprintf("error image %s", error));
-        return;
-    }
-    if (status != SpoonMessage::OK) {
-        logMsg(psc::log::Level::Warn,Glib::ustring::sprintf("Error image response %d %s", status, SpoonMessage::decodeStatus(status)));
+    if (!error.empty() || status != SpoonMessage::OK) {
+        logMsg(psc::log::Level::Warn,Glib::ustring::sprintf("Error image error %s response %d %s", error, status, SpoonMessage::decodeStatus(status)));
+        auto* weatherError = dynamic_cast<WeatherConsumerError*>(m_consumer);
+        if (weatherError != nullptr) {
+            weatherError->weather_image_error(error, status);
+        }
         return;
     }
     auto stream = message->get_stream();
@@ -233,33 +280,6 @@ Weather::getSpoonSession()
         spoonSession = std::make_shared<SpoonSession>("map private use ");// last ws will add libsoup3
     }
     return spoonSession;
-}
-
-std::string
-Weather::dump(const guint8 *data, gsize size)
-{
-    std::ostringstream out;
-    gsize offset = 0u;
-    while (offset < size) {
-        if (offset > 0u) {
-            out << std::endl;
-        }
-        out << psc::fmt::format("{:04x}:", offset);
-        for (gsize i = 0; i < std::min(size-offset, (gsize)16u); ++i)  {
-            out << psc::fmt::format(" {:02x}", data[offset+i]);
-        }
-        out << std::dec << std::setw(1) << " ";
-        for (gsize i = 0; i < std::min(size-offset, (gsize)16u); ++i)  {
-            if (data[offset+i] >= 32 && data[offset+i] < 127) {
-                out << data[offset+i];
-            }
-            else {
-                out << ".";
-            }
-        }
-        offset += 16u;
-    }
-    return out.str();
 }
 
 Weather::type_signal_products_completed

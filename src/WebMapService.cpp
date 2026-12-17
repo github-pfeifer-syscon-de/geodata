@@ -567,11 +567,16 @@ WebMapProduct::getLatestTime()
                 latestTime = latestTime.add_seconds(-m_timePeriodSec);
             }
         }
+        psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+            return psc::fmt::format("Product {} using {}"
+                    , m_id, latestTime.format_iso8601());
+        });
     }
-    psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
-        return psc::fmt::format("result using {}"
-                , latestTime.format_iso8601());
-    });
+    else {
+        psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+            return psc::fmt::format("Product {} no time available", m_id);
+        });
+    }
     return latestTime;
 }
 

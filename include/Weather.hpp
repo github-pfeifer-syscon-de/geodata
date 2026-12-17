@@ -109,6 +109,17 @@ public:
     virtual int get_weather_image_size() = 0;
 };
 
+class WeatherConsumerError
+: public WeatherConsumer
+{
+public:
+    virtual void weather_image_error(const Glib::ustring& error, int status) = 0;
+    // allows checking the returned data is ascii only -> probably an error (some services won't set status for this)
+    //   but the stream does not support mark/reset so this will be destructive
+    static std::string getStream2Ascii(GInputStream *stream);
+    static constexpr auto READ_BUF_SIZE{8192ul};
+};
+
 class Weather;
 class WeatherProduct;
 
@@ -121,6 +132,8 @@ public:
     virtual ~WeatherImageRequest() = default;
     Glib::RefPtr<Gdk::Pixbuf> get_pixbuf();
     virtual void mapping(Glib::RefPtr<Gdk::Pixbuf> pix, Glib::RefPtr<Gdk::Pixbuf>& weather) = 0;
+    static constexpr auto READ_BUF_SIZE{8192ul};
+
 protected:
 private:
 };
@@ -195,7 +208,6 @@ public:
     std::vector<std::shared_ptr<WeatherProduct>> get_products();
     std::shared_ptr<WeatherProduct> find_product(const Glib::ustring& productId);
     void add_product(std::shared_ptr<WeatherProduct> product);
-    static std::string dump(const guint8 *data, gsize size);
 
     using type_signal_products_completed = sigc::signal<void()>;
     type_signal_products_completed signal_products_completed();
