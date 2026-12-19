@@ -114,10 +114,6 @@ class WeatherConsumerError
 {
 public:
     virtual void weather_image_error(const Glib::ustring& error, int status) = 0;
-    // allows checking the returned data is ascii only -> probably an error (some services won't set status for this)
-    //   but the stream does not support mark/reset so this will be destructive
-    static std::string getStream2Ascii(GInputStream *stream);
-    static constexpr auto READ_BUF_SIZE{8192ul};
 };
 
 class Weather;
@@ -130,12 +126,59 @@ class WeatherImageRequest
 public:
     WeatherImageRequest(const Glib::ustring& host, const Glib::ustring& path);
     virtual ~WeatherImageRequest() = default;
+    // this reads the image on main thread
+    //   -> see ImageAsyncReader for large images
     Glib::RefPtr<Gdk::Pixbuf> get_pixbuf();
     virtual void mapping(Glib::RefPtr<Gdk::Pixbuf> pix, Glib::RefPtr<Gdk::Pixbuf>& weather) = 0;
     static constexpr auto READ_BUF_SIZE{8192ul};
 
 protected:
 private:
+};
+
+// this might be useful to read any image
+class ImageAsyncReader
+{
+public:
+    ImageAsyncReader(GInputStream* inputStream);
+    explicit ImageAsyncReader(const ImageAsyncReader& other) = delete;
+    virtual ~ImageAsyncReader();
+    using type_signal_image = sigc::signal<void(const std::string& error, const Glib::RefPtr<Gdk::Pixbuf>& pixbuf)>;
+    type_signal_image signal_image();
+
+    // the error/completion will be announced via signal_image
+    void requestPixbuf();
+protected:
+    void asyncCallback(const Glib::RefPtr<Gio::AsyncResult>& result);
+    void notify_error(const std::string& error);
+    void notify_completed();
+    void readNext();
+
+    static constexpr auto READ_BUF_SIZE{65536ul};
+
+private:
+    Glib::RefPtr<Gio::InputStream> m_stream;
+    Glib::RefPtr<Gdk::PixbufLoader> m_loader;
+    using BUF_TYPE = std::array<guint8, READ_BUF_SIZE>;
+    std::unique_ptr<BUF_TYPE> m_buf;
+    Glib::RefPtr<Gio::Cancellable> m_readCancelable;
+    gssize m_pos{};
+    type_signal_image m_signal_image;
+};
+
+using PtrImageAsyncReader = std::unique_ptr<ImageAsyncReader>;
+
+// this is helper to keep references of image reader while processing
+class ImageAsyncReaderRegistry
+{
+public:
+    ImageAsyncReaderRegistry();
+    explicit ImageAsyncReaderRegistry(const ImageAsyncReaderRegistry& other) = delete;
+    virtual ~ImageAsyncReaderRegistry() = default;
+    void move_reader(PtrImageAsyncReader& reader);
+    bool remove_reader(ImageAsyncReader* reader);
+private:
+    std::vector<PtrImageAsyncReader> m_requests;
 };
 
 class WeatherProduct

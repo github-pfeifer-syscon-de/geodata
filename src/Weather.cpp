@@ -24,51 +24,6 @@
 
 #include "Weather.hpp"
 
-std::string
-WeatherConsumerError::getStream2Ascii(GInputStream *stream)
-{
-    std::string ascii;
-    if (stream != nullptr) {
-        GError *error = nullptr;
-        std::array<unsigned char, READ_BUF_SIZE> buf;
-        while (true) {
-            gssize len = g_input_stream_read(stream, buf.data(), buf.size(), nullptr, &error);
-            if (len <= 0) {
-                break;
-            }
-            if (error) {
-                psc::log::Log::logAdd(psc::log::Level::Error, [&] {
-                    return psc::fmt::format("Error reading http {}", error->message);
-                });
-                g_error_free(error);
-                break;
-            }
-            bool isAscii{true};
-            for (gssize i = 0; i < len; ++i) {
-                auto c = buf[i];
-                if ((c < ' ' || c > '~')    // this won't work for utf-8
-                 && c != '\r' && c != '\n') {
-                    isAscii = false;
-                    break;
-                 }
-            }
-            if (isAscii) {
-                std::string_view part(reinterpret_cast<char*>(buf.data()), len);
-                ascii += part;
-            }
-            else {
-                ascii = "";
-                break;
-            }
-        }
-        if (!g_input_stream_is_closed(stream)) {
-            g_input_stream_close(stream, nullptr, nullptr);
-        }
-    }
-    return ascii;
-}
-
-
 WebMapServiceConf::WebMapServiceConf(const Glib::ustring& name, const Glib::ustring& address, int delay_sec, const Glib::ustring& type, bool viewCurrentTime)
 : m_name{name}
 , m_address{address}
@@ -91,9 +46,10 @@ WeatherImageRequest::get_pixbuf()
     psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
         return psc::fmt::format("pixbuf stream {}", static_cast<void*>(stream));
     });
-    if (stream) {
+    if (stream != nullptr) {
         try {
             Glib::RefPtr<Gdk::PixbufLoader> loader = Gdk::PixbufLoader::create();
+            gssize pos{};
             GError *error = nullptr;
             std::array<unsigned char, READ_BUF_SIZE> buf;
             while (true) {
@@ -108,7 +64,8 @@ WeatherImageRequest::get_pixbuf()
                     g_error_free(error);
                     break;
                 }
-                loader->write(buf.data(), len);
+                loader->write(buf.data(), static_cast<unsigned long>(len));
+                pos += len;
             }
             psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
                 return psc::fmt::format("pixbuf close {}", static_cast<void*>(stream));
@@ -129,6 +86,124 @@ WeatherImageRequest::get_pixbuf()
         psc::log::Log::logAdd(psc::log::Level::Error, "WeatherRequest::get_pixbuf no data ");
     }
     return Glib::RefPtr<Gdk::Pixbuf>();
+}
+
+ImageAsyncReader::ImageAsyncReader(GInputStream* inputStream)
+: m_stream{Glib::wrap(inputStream, true)}   // we reference (copy is not what it does) the stream as we don't want to change the request handling
+, m_loader{Gdk::PixbufLoader::create()}
+, m_buf{std::make_unique<BUF_TYPE>()}
+, m_readCancelable{Gio::Cancellable::create()}
+{
+    //std::cout << "WeatherImageAsyncReader::WeatherImageAsyncReader " << static_cast<void*>(this) << std::endl;
+}
+
+ImageAsyncReader::~ImageAsyncReader()
+{
+    //std::cout << "WeatherImageAsyncReader::~WeatherImageAsyncReader " << static_cast<void*>(this) << std::endl;
+}
+
+ImageAsyncReader::type_signal_image
+ImageAsyncReader::signal_image()
+{
+    return m_signal_image;
+}
+
+void
+ImageAsyncReader::asyncCallback(const Glib::RefPtr<Gio::AsyncResult>& result)
+{
+    try {
+        const auto len = m_stream->read_finish(result);
+        if (len <= 0) {
+            m_stream->close();
+            notify_completed();
+            return;
+        }
+        try {
+            //std::cout << "WeatherImageAsyncReader::instance_write_part got " << len << std::endl;
+            m_loader->write(m_buf->data(), static_cast<gsize>(len));
+            readNext();     // continue reading
+            m_pos += len;
+        }
+        catch (const Glib::Error& ex) {    // Gdk::PixbufError
+            psc::log::Log::logAdd(psc::log::Level::Error, [&] {
+                return psc::fmt::format("Error write image pixmap {}", ex);
+            });
+            notify_error("Write to pixbuf " + ex.what());
+        }
+    }
+    catch (const std::exception& exc) {
+        psc::log::Log::logAdd(psc::log::Level::Error, [&] {
+            return psc::fmt::format("Error read stream {}", exc);
+        });
+        notify_error("Read stream " + std::string(exc.what()));
+    }
+}
+
+
+void
+ImageAsyncReader::notify_error(const std::string& error)
+{
+    Glib::RefPtr<Gdk::Pixbuf> pixbuf;
+    m_signal_image.emit(error, pixbuf);
+}
+
+void
+ImageAsyncReader::notify_completed()
+{
+    m_loader->close();
+    auto pixbuf = m_loader->get_pixbuf();
+    //std::cout << "WeatherImageAsyncReader::instance_notify_completed "
+    //          << static_cast<void*>(this)
+    //          << " pixbuf " << static_cast<void*>(pixbuf.get())
+    //          << " pos " << m_pos << std::endl;
+    m_signal_image.emit("", pixbuf);
+}
+
+void
+ImageAsyncReader::readNext()
+{
+    m_stream->read_async(
+        m_buf->data(), m_buf->size()
+        , sigc::mem_fun(*this, &ImageAsyncReader::asyncCallback)
+        , m_readCancelable);
+}
+
+void
+ImageAsyncReader::requestPixbuf()
+{
+    psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+        return psc::fmt::format("WeatherImageAsyncReader::request_pixbuf {}", static_cast<void*>(this));
+    });
+    if (m_stream) {
+        readNext();
+    }
+    else {
+        psc::log::Log::logAdd(psc::log::Level::Error, "WeatherImageAsyncReader::request_pixbuf no stream");
+    }
+}
+
+ImageAsyncReaderRegistry::ImageAsyncReaderRegistry()
+{
+    m_requests.reserve(16);
+}
+
+void
+ImageAsyncReaderRegistry::move_reader(PtrImageAsyncReader& asyncReader)
+{
+    m_requests.emplace_back(std::move(asyncReader));
+}
+
+bool
+ImageAsyncReaderRegistry::remove_reader(ImageAsyncReader* reader)
+{
+    bool removed;
+    auto toRemove = std::ranges::remove_if(m_requests, [&](const PtrImageAsyncReader& ptrReader)->bool {
+        return ptrReader.get() == reader;
+    });
+    removed = std::distance(toRemove.begin(), toRemove.end()) > 0;
+    //std::cout << "WebMapTest::remove_reader remove " << std::distance(toRemove.begin(), toRemove.end()) << std::endl;
+    m_requests.erase(toRemove.begin(), toRemove.end());
+    return removed;
 }
 
 
@@ -192,7 +267,7 @@ Weather::inst_on_image_callback(const Glib::ustring& error, int status, SpoonMes
     }
     auto request = dynamic_cast<WeatherImageRequest*>(message);
     if (request) {
-        if (m_consumer) {
+        if (m_consumer != nullptr) {
             m_consumer->weather_image_notify(*request);
         }
     }

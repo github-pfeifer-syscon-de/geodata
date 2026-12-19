@@ -24,7 +24,7 @@
 
 
 class WebMapTest
-: public Gio::Application
+: public Gtk::Application   // since we expect gdk to be usable Gio::Appl isn't enough
 , public WeatherConsumerError
 {
 public:
@@ -43,11 +43,12 @@ public:
 
 
 protected:
-   void start();
+    void start();
 
 private:
     Glib::ustring m_error;
     int m_status{};
     sigc::connection m_timer;
     std::shared_ptr<Weather> m_service;
+    std::unique_ptr<ImageAsyncReaderRegistry> m_readerRegistry;
 };

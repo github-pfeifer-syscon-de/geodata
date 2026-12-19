@@ -16,13 +16,15 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 
 #include "WebMapTest.hpp"
 #include "WeatherConfig.hpp"
 
 
 WebMapTest::WebMapTest()
-: Gio::Application("de.pfeifer_syscon.webmapTest")
+: Gtk::Application("de.pfeifer_syscon.webmapTest")
+, m_readerRegistry{std::make_unique<ImageAsyncReaderRegistry>()}
 {
 }
 
@@ -33,8 +35,13 @@ WebMapTest::start()
     // this is by intention as service we do not understand
     //  - to find the reason
     //  - improve error handling
+    //auto serviceConf = std::make_shared<WebMapServiceConf>("Smithsonian"
+    //    ,"https://webservices.volcano.si.edu/geoserver/wfs"
+    //    ,1800
+    //    ,"WMS"
+    //    ,false);
     auto serviceConf = std::make_shared<WebMapServiceConf>("Smithsonian"
-        ,"https://webservices.volcano.si.edu/geoserver/wfs"
+        ,"https://view.eumetsat.int/geoserver/wms"
         ,1800
         ,"WMS"
         ,false);
@@ -53,7 +60,8 @@ WebMapTest::start()
                     std::cout << "prod\n"
                               << "   id " << id << "\n"
                               << "   name " << prod->get_name() << std::endl;
-                    if (id.find("E3WebApp_Emissions") != std::string::npos) {
+                    if (//id.find("E3WebApp_Emissions") != std::string::npos    // smithsonian example
+                        id.find("msg_fes:h60b") != std::string::npos) {      // eumetsat
                         m_service->request(id);
                     }
                 }});
@@ -68,18 +76,33 @@ void
 WebMapTest::weather_image_notify(WeatherImageRequest& request)
 {
     std::cout << "WebMapTest::weather_image_notify " << m_status << std::endl;
-    auto ascii = WeatherConsumerError::getStream2Ascii(request.get_stream());
-    if (ascii.empty()) {
-        auto pixBuf = request.get_pixbuf();
-        if (pixBuf) {
-            pixBuf->save(Glib::ustring::sprintf("pixbuf%ld.png", m_status), "PNG");
+    auto asyncReader = std::make_unique<ImageAsyncReader>(request.get_stream());
+    asyncReader->signal_image().connect([this, asyncReaderPtr = asyncReader.get()]  // need use .get here, as within the lambda body the uniqueptr is gone!
+        (const std::string& error, const Glib::RefPtr<Gdk::Pixbuf>& pixbuf) {
+        if (!error.empty()) {
+            std::cout << "Async reader " << static_cast<void*>(asyncReaderPtr)
+                      << " error " << error << std::endl;
+            m_error = error;
         }
-    }
-    else {
-        std::cout << "Return only ascii\n" << ascii << std::endl;
-    }
-    ++m_status;
+        else {
+            std::cout << "Async reader " << static_cast<void*>(asyncReaderPtr)
+                      << " pixbuf " << static_cast<void*>(pixbuf.get()) << std::endl;
+            if (pixbuf) {
+                // use this if needed
+                //pixbuf->save(Glib::ustring::sprintf("pixbuf%04d.png", m_status), "png");
+                ++m_status;
+            }
+        }
+        auto ctx = Glib::MainContext::get_default();
+        ctx->signal_idle().connect_once(        // delay removal
+            sigc::bind(
+                    sigc::mem_fun(*m_readerRegistry, &ImageAsyncReaderRegistry::remove_reader)
+                    , asyncReaderPtr));
+    });
+    asyncReader->requestPixbuf();
+    m_readerRegistry->move_reader(asyncReader);
 }
+
 
 void
 WebMapTest::weather_image_error(const Glib::ustring& error, int status)
@@ -101,14 +124,14 @@ WebMapTest::on_activate()
             m_timer.disconnect();
         }
         main->quit();
-    }, 1*60);      // as it takes time to see messages arrive (for history see GeoEvent e.g. Emsc)
+    }, 1*60);      // as it takes time to see messages arrive
     main->run();
 }
 
 int
 WebMapTest::getResult()
 {
-    if (!m_error.empty() || m_status == 0) {  // redirected os the expected status
+    if (!m_error.empty() || m_status == 0) {  // redirected the expected status
         return 1;
     }
     return 0;

@@ -364,8 +364,8 @@ SpoonMessageWebSocket::callback(GObject *source, GAsyncResult *result, gpointer 
 {
     psc::log::Log::logAdd(psc::log::Level::Debug, "SpoonMessageWebSocket::callback");
     std::shared_ptr<SpoonMessageWebSocket> spoonmsg;
-    SpoonMessageWebSocket* ptr = (SpoonMessageWebSocket *)user_data;
-    if (ptr) {
+    auto* ptr = static_cast<SpoonMessageWebSocket *>(user_data);
+    if (ptr != nullptr) {
         SpoonSession* sess = ptr->get_spoon_session();
         if (sess) {
             spoonmsg = std::dynamic_pointer_cast<SpoonMessageWebSocket>(sess->get_remove_msg(ptr));
