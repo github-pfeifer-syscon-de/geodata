@@ -176,7 +176,7 @@ public:
     explicit ImageAsyncReaderRegistry(const ImageAsyncReaderRegistry& other) = delete;
     virtual ~ImageAsyncReaderRegistry() = default;
     void move_reader(PtrImageAsyncReader& reader);
-    bool remove_reader(ImageAsyncReader* reader);
+    void remove_reader(ImageAsyncReader* reader);
 private:
     std::vector<PtrImageAsyncReader> m_requests;
 };

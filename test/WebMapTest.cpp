@@ -94,9 +94,10 @@ WebMapTest::weather_image_notify(WeatherImageRequest& request)
             }
         }
         auto ctx = Glib::MainContext::get_default();
+        auto readerRegistry = m_readerRegistry.get();
         ctx->signal_idle().connect_once(        // delay removal
             sigc::bind(
-                    sigc::mem_fun(*m_readerRegistry, &ImageAsyncReaderRegistry::remove_reader)
+                    sigc::mem_fun(*readerRegistry, &ImageAsyncReaderRegistry::remove_reader)
                     , asyncReaderPtr));
     });
     asyncReader->requestPixbuf();

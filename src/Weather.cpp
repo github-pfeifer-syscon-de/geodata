@@ -47,9 +47,9 @@ WeatherImageRequest::get_pixbuf()
         return psc::fmt::format("pixbuf stream {}", static_cast<void*>(stream));
     });
     if (stream != nullptr) {
+        gssize pos{};
         try {
             Glib::RefPtr<Gdk::PixbufLoader> loader = Gdk::PixbufLoader::create();
-            gssize pos{};
             GError *error = nullptr;
             std::array<unsigned char, READ_BUF_SIZE> buf;
             while (true) {
@@ -78,7 +78,7 @@ WeatherImageRequest::get_pixbuf()
         }
         catch (const Glib::Error& ex) {    // Gdk::PixbufError
             psc::log::Log::logAdd(psc::log::Level::Error, [&] {
-                return psc::fmt::format("Error reading image pixmap {}", ex);
+                return psc::fmt::format("Error {} reading image pixmap at {}", ex, pos);
             });
         }
     }
@@ -193,17 +193,16 @@ ImageAsyncReaderRegistry::move_reader(PtrImageAsyncReader& asyncReader)
     m_requests.emplace_back(std::move(asyncReader));
 }
 
-bool
+void
 ImageAsyncReaderRegistry::remove_reader(ImageAsyncReader* reader)
 {
-    bool removed;
     auto toRemove = std::ranges::remove_if(m_requests, [&](const PtrImageAsyncReader& ptrReader)->bool {
         return ptrReader.get() == reader;
     });
-    removed = std::distance(toRemove.begin(), toRemove.end()) > 0;
-    //std::cout << "WebMapTest::remove_reader remove " << std::distance(toRemove.begin(), toRemove.end()) << std::endl;
+    if (std::distance(toRemove.begin(), toRemove.end()) == 0) {
+        std::cout << "WebMapTest::remove_reader remove none found!" << std::endl;
+    }
     m_requests.erase(toRemove.begin(), toRemove.end());
-    return removed;
 }
 
 
