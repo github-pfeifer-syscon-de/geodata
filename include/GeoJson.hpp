@@ -25,11 +25,10 @@
 
 class Geometry;
 
-#undef GEO_DEBUG
 
 // a list of alternating x,y values
-typedef std::vector<double> GeoSegment;
-typedef std::vector<std::shared_ptr<GeoSegment>> GeoPath;
+using GeoSegment = std::vector<double> ;
+using GeoPath = std::vector<std::shared_ptr<GeoSegment>>;
 
 class GeoJsonHandler
 {

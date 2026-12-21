@@ -24,7 +24,7 @@
 
 
 OpenskyRequest::OpenskyRequest()
-: SpoonMessageStream("https://opensky-network.org", "api/states/all")
+: SpoonMessageStream(REQUEST_HOST, REQUEST_PATH)
 {
 }
 

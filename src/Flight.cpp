@@ -18,7 +18,6 @@
 
 #include "Flight.hpp"
 
-
 std::string
 Flight::getIcao24()
 {
@@ -26,7 +25,7 @@ Flight::getIcao24()
 }
 
 void
-Flight::setIcao24(std::string icao24)
+Flight::setIcao24(const std::string& icao24)
 {
     m_icao24 = icao24;
 }
@@ -38,7 +37,7 @@ Flight::getCallsign()
 }
 
 void
-Flight::setCallsign(std::string callsign)
+Flight::setCallsign(const std::string& callsign)
 {
     m_callsign = callsign;
 }
@@ -50,7 +49,7 @@ Flight::getOriginCountry()
 }
 
 void
-Flight::setOriginCountry(std::string country)
+Flight::setOriginCountry(const std::string& country)
 {
     m_originCountry = country;
 }

@@ -135,8 +135,7 @@ double
 GeoCoordinate::parseDouble(const Glib::ustring& sval)
 {
     // glib function is more robust
-    double value = Glib::Ascii::strtod(sval);
-    return value;
+    return Glib::Ascii::strtod(sval);
 }
 
 Glib::ustring

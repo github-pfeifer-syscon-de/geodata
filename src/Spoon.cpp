@@ -482,11 +482,11 @@ SpoonMessageStream::callback(GObject *source, GAsyncResult *result, gpointer use
     else {
         psc::log::Log::logAdd(psc::log::Level::Error, "SpoonMessageStream::callback no ptr on message");
     }
-    GError *error = nullptr;
+    GError *error{nullptr};
     SoupStatus status = SOUP_STATUS_NONE;
     GInputStream* stream = soup_session_send_finish(SOUP_SESSION(source), result, &error);
-    if (error) {
-        psc::log::Log::logAdd(psc::log::Level::Error, [&] {
+    if (error != nullptr) {
+        psc::log::Log::logAdd(psc::log::Level::Error, [&error] {
             return psc::fmt::format("error session {}", error->message);
         });
         if (spoonmsg) {
@@ -504,7 +504,7 @@ SpoonMessageStream::callback(GObject *source, GAsyncResult *result, gpointer use
             spoonmsg->emit({}, status, stream);
         }
     }
-    if (stream) {
+    if (stream != nullptr) {
         g_object_unref(stream);
     }
 }

@@ -29,6 +29,9 @@ public:
     OpenskyRequest();
     explicit OpenskyRequest(const OpenskyRequest& other) = delete;
     virtual ~OpenskyRequest() = default;
+
+    static constexpr auto REQUEST_HOST{"https://opensky-network.org"};
+    static constexpr auto REQUEST_PATH{"api/states/all"};
 };
 
 // Ref https://openskynetwork.github.io/opensky-api/rest.html#all-state-vectors

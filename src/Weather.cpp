@@ -99,6 +99,9 @@ ImageAsyncReader::ImageAsyncReader(GInputStream* inputStream)
 
 ImageAsyncReader::~ImageAsyncReader()
 {
+    if (!m_stream->is_closed()) {
+        m_stream->close();
+    }
     //std::cout << "WeatherImageAsyncReader::~WeatherImageAsyncReader " << static_cast<void*>(this) << std::endl;
 }
 
@@ -126,14 +129,14 @@ ImageAsyncReader::asyncCallback(const Glib::RefPtr<Gio::AsyncResult>& result)
         }
         catch (const Glib::Error& ex) {    // Gdk::PixbufError
             psc::log::Log::logAdd(psc::log::Level::Error, [&] {
-                return psc::fmt::format("Error write image pixmap {}", ex);
+                return psc::fmt::format("Error write image pixmap {} at {}" , ex, m_pos);
             });
             notify_error("Write to pixbuf " + ex.what());
         }
     }
     catch (const std::exception& exc) {
         psc::log::Log::logAdd(psc::log::Level::Error, [&] {
-            return psc::fmt::format("Error read stream {}", exc);
+            return psc::fmt::format("Error read stream {} at {}", exc, m_pos);
         });
         notify_error("Read stream " + std::string(exc.what()));
     }

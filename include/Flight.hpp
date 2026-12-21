@@ -28,11 +28,11 @@ public:
     virtual ~Flight() = default;
 
     std::string getIcao24();
-    void setIcao24(std::string icao24);
+    void setIcao24(const std::string& icao24);
     std::string getCallsign();
-    void setCallsign(std::string callsign);
+    void setCallsign(const std::string& callsign);
     std::string getOriginCountry();
-    void setOriginCountry(std::string country);
+    void setOriginCountry(const std::string& country);
     Glib::DateTime getTimePosition();
     void setTimePosition(const Glib::DateTime& timePosition);
     Glib::DateTime getLastContact();

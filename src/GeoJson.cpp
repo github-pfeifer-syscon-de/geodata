@@ -18,6 +18,7 @@
 
 #include <iostream>
 #include <cmath>
+#include <Log.hpp>
 
 #include "GeoJson.hpp"
 
@@ -97,9 +98,7 @@ void
 GeoJson::read_point(JsonHelper& parser, JsonArray* coords, GeoJsonHandler* handler)
 {
     handler->addPoint(coords);
-#ifdef GEO_DEBUG
-    std::cout << "Found point " << std::endl;
-#endif
+    psc::log::Log::logAdd(psc::log::Level::Debug, "Found point ");
 }
 
 void
@@ -107,16 +106,16 @@ GeoJson::read_polygon(JsonHelper& parser, JsonArray* poly, GeoJsonHandler* handl
 {
     handler->addPolygon(poly);
     int polyLen = json_array_get_length(poly);
-    #ifdef GEO_DEBUG
-    std::cout << "Found polys " << polyLen << std::endl;
-    #endif
+    psc::log::Log::logAdd(psc::log::Level::Debug, [polyLen] {
+        return std::format("Found polys {}", polyLen);
+    });
     for (int iPoly = 0; iPoly < polyLen; ++iPoly) {
         JsonArray* shape = parser.get_array_array(poly, iPoly);
         handler->addShape(shape);
         int shapeLen = json_array_get_length(shape);
-        #ifdef GEO_DEBUG
-        std::cout << "Found shapes " << shapeLen << std::endl;
-        #endif
+        psc::log::Log::logAdd(psc::log::Level::Debug, [shapeLen] {
+            return std::format("Found shapes {}", shapeLen);
+        });
         for (int iShape = 0; iShape < shapeLen; ++iShape) {
             JsonArray* coord = parser.get_array_array(shape, iShape);
             handler->addCoord(coord, iShape == shapeLen-1);
@@ -130,11 +129,11 @@ void
 GeoJson::read_multi_polygon(JsonHelper& parser, JsonArray* multiPoly, GeoJsonHandler* handler)
 {
     handler->addMultiPolygon(multiPoly);
-    int len = json_array_get_length(multiPoly);
-    #ifdef GEO_DEBUG
-    std::cout << "Found multi poly " << len << std::endl;
-    #endif
-    for (int iMultPoly = 0; iMultPoly < len; ++iMultPoly) {
+    int multiPolyLen = json_array_get_length(multiPoly);
+    psc::log::Log::logAdd(psc::log::Level::Debug, [multiPolyLen] {
+        return std::format("Found multi poly {}", multiPolyLen);
+    });
+    for (int iMultPoly = 0; iMultPoly < multiPolyLen; ++iMultPoly) {
         JsonArray* poly = parser.get_array_array(multiPoly, iMultPoly);
         read_polygon(parser, poly, handler);
     }
@@ -149,9 +148,9 @@ GeoJson::read(const Glib::ustring& file, GeoJsonHandler* handler)
     JsonObject* rootObj = parser.get_root_object();
     JsonArray* features = parser.get_array(rootObj, "features");
     int featLen = json_array_get_length(features);
-    #ifdef GEO_DEBUG
-    std::cout << "Found features " << len << std::endl;
-    #endif
+    psc::log::Log::logAdd(psc::log::Level::Debug, [featLen] {
+        return std::format("Found features {}", featLen);
+    });
     for (int iFeat = 0; iFeat < featLen; ++iFeat) {
         JsonObject* feat = parser.get_array_object(features, iFeat);
         handler->addFeature(feat);
@@ -171,9 +170,10 @@ GeoJson::read(const Glib::ustring& file, GeoJsonHandler* handler)
         else {
             std::cout << "The file " << file << " contains an unexpected type " << type << std::endl;
         }
-        #ifdef GEO_DEBUG
-        std::cout << "Coords created " << m_count << std::endl;
-        #endif
+        psc::log::Log::logAdd(psc::log::Level::Debug, [coord] {
+            auto coordLen = json_array_get_length(coord);
+            return std::format("Coords created ", coordLen);
+        });
         handler->endGeometry();
         if (static_cast<bool>(json_object_has_member(feat, "properties"))) {
             JsonObject* prop = parser.get_object(feat, "properties");
