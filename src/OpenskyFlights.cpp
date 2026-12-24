@@ -34,26 +34,27 @@ OpenskyFlight::OpenskyFlight()
 }
 
 bool
-OpenskyFlight::isValue(JsonArray* state, guint idx, guint stateLen)
+OpenskyFlight::isValue(JsonArray* state, IDX_FLD idxFld, guint stateLen)
 {
+    auto idx = FLD_IDX(idxFld);
     return idx < stateLen && !static_cast<bool>(json_array_get_null_element(state, idx));
 }
 
 double
-OpenskyFlight::getDouble(JsonArray* state, guint idx, guint stateLen)
+OpenskyFlight::getDouble(JsonArray* state, IDX_FLD idx, guint stateLen)
 {
     if (isValue(state, idx, stateLen)) {
-        const auto alt = json_array_get_double_element(state, idx);
+        const auto alt = json_array_get_double_element(state, FLD_IDX(idx));
         return alt;
     }
     return 0.0;
 }
 
 std::string
-OpenskyFlight::getString(JsonArray* state, guint idx, guint stateLen)
+OpenskyFlight::getString(JsonArray* state, IDX_FLD idx, guint stateLen)
 {
     if (isValue(state, idx, stateLen)) {
-        auto str = json_array_get_string_element(state, idx);
+        auto str = json_array_get_string_element(state, FLD_IDX(idx));
         if (str != nullptr) {
             return str;
         }
@@ -62,10 +63,10 @@ OpenskyFlight::getString(JsonArray* state, guint idx, guint stateLen)
 }
 
 bool
-OpenskyFlight::getBoolean(JsonArray* state, guint idx, guint stateLen)
+OpenskyFlight::getBoolean(JsonArray* state, IDX_FLD idx, guint stateLen)
 {
     if (isValue(state, idx, stateLen)) {
-        auto gboolean = json_array_get_boolean_element(state, idx);
+        auto gboolean = json_array_get_boolean_element(state, FLD_IDX(idx));
         return static_cast<bool>(gboolean);
     }
     return false;
@@ -75,39 +76,38 @@ void
 OpenskyFlight::parse(JsonArray* state)
 {
     const auto stateLen = json_array_get_length(state);
-    setIcao24( json_array_get_string_element(state, IDX_ICAO24));
-    setCallsign(getString(state, IDX_CALLSIGN, stateLen));
-    setOriginCountry(getString(state, IDX_COUNTRY, stateLen));
-    if (isValue(state, IDX_TIME_POS, stateLen)) {
-        const auto time = json_array_get_int_element(state, IDX_TIME_POS);
+    setIcao24( json_array_get_string_element(state, FLD_IDX(IDX_FLD::ICAO24)));
+    setCallsign(getString(state, IDX_FLD::CALLSIGN, stateLen));
+    setOriginCountry(getString(state, IDX_FLD::COUNTRY, stateLen));
+    if (isValue(state, IDX_FLD::TIME_POS, stateLen)) {
+        const auto time = json_array_get_int_element(state, FLD_IDX(IDX_FLD::TIME_POS));
         setTimePosition(Glib::DateTime::create_now_utc(time));
     }
-    if (isValue(state, IDX_CONTACT, stateLen)) {
-        auto contact= json_array_get_int_element(state, IDX_CONTACT);
+    if (isValue(state, IDX_FLD::CONTACT, stateLen)) {
+        auto contact= json_array_get_int_element(state, FLD_IDX(IDX_FLD::CONTACT));
         setLastContact(Glib::DateTime::create_now_utc(contact));
     }
-    if (isValue(state, IDX_LONGITUDE, stateLen)
-     && isValue(state, IDX_LATITUDE, stateLen)) {
-        const auto lon = json_array_get_double_element(state, IDX_LONGITUDE);
-        const auto lat = json_array_get_double_element(state, IDX_LATITUDE);
+    if (isValue(state, IDX_FLD::LONGITUDE, stateLen)
+     && isValue(state, IDX_FLD::LATITUDE, stateLen)) {
+        const auto lon = getDouble(state, IDX_FLD::LONGITUDE, stateLen);
+        const auto lat = getDouble(state, IDX_FLD::LATITUDE, stateLen);
         GeoCoordinate coord = GeoCoordinate(lon, lat, CoordRefSystem(CoordRefSystem::Value::CRS_84));
         setPosition(coord);
     }
-    setBaroAltitude(getDouble(state, IDX_BARO_ALTITUDE, stateLen));
-    setOnGround(getBoolean(state, IDX_ON_GROUND, stateLen));
-    setVelocity(getDouble(state, IDX_VELOCITY, stateLen));
-    setTrack(getDouble(state, IDX_TRACK, stateLen));
-    setVerticalRate(getDouble(state, IDX_VERTICAL_RATE, stateLen));
-    setGeoAltitude(getDouble(state, IDX_GEO_ALTITUDE, stateLen));
-    setSquake(getString(state, IDX_SQUAKE, stateLen));
-    setSpecialPurposeIndicator(getBoolean(state, IDX_SPI, stateLen));
-    if (isValue(state, IDX_POSITION_SRC, stateLen)) {
-        setPositonSource(static_cast<int>(json_array_get_int_element(state, IDX_POSITION_SRC)));
+    setBaroAltitude(getDouble(state, IDX_FLD::BARO_ALTITUDE, stateLen));
+    setOnGround(getBoolean(state, IDX_FLD::ON_GROUND, stateLen));
+    setVelocity(getDouble(state, IDX_FLD::VELOCITY, stateLen));
+    setTrack(getDouble(state, IDX_FLD::TRACK, stateLen));
+    setVerticalRate(getDouble(state, IDX_FLD::VERTICAL_RATE, stateLen));
+    setGeoAltitude(getDouble(state, IDX_FLD::GEO_ALTITUDE, stateLen));
+    setSquake(getString(state, IDX_FLD::SQUAKE, stateLen));
+    setSpecialPurposeIndicator(getBoolean(state, IDX_FLD::SPI, stateLen));
+    if (isValue(state, IDX_FLD::POSITION_SRC, stateLen)) {
+        setPositonSource(static_cast<int>(json_array_get_int_element(state, FLD_IDX(IDX_FLD::POSITION_SRC))));
     }
-    if (isValue(state, IDX_CATEGORY, stateLen)) {
-        setCategory(static_cast<int>(json_array_get_int_element(state, IDX_CATEGORY)));
+    if (isValue(state, IDX_FLD::CATEGORY, stateLen)) {
+        setCategory(static_cast<int>(json_array_get_int_element(state, FLD_IDX(IDX_FLD::CATEGORY))));
     }
-
 }
 
 

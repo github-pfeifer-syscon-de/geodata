@@ -23,7 +23,7 @@
 
 #include "Spoon.hpp"
 
-SpoonSession::SpoonSession(const Glib::ustring& user_agent)
+SpoonSession::SpoonSession(const std::string& user_agent)
 : m_session{soup_session_new()}
 {
     #ifdef SPOON_DEBUG_INTERNAL
@@ -57,7 +57,7 @@ SpoonSession::get_remove_msg(SpoonMessage* ptr)
 {
     std::shared_ptr<SpoonMessage> spoonmsg;
     for (auto it = m_requests.begin(); it != m_requests.end();) {
-        auto shard = *it;
+        auto& shard = *it;
         if (shard.get() == ptr) {
             spoonmsg = shard;
             it = m_requests.erase(it);
@@ -70,7 +70,7 @@ SpoonSession::get_remove_msg(SpoonMessage* ptr)
     return spoonmsg;
 }
 
-SpoonMessage::SpoonMessage(const Glib::ustring& host, const Glib::ustring& path)
+SpoonMessage::SpoonMessage(const std::string& host, const std::string& path)
 : m_host{host}
 , m_path{path}
 , m_query{}
@@ -78,15 +78,15 @@ SpoonMessage::SpoonMessage(const Glib::ustring& host, const Glib::ustring& path)
 }
 
 void
-SpoonMessage::addQuery(const Glib::ustring& name, const Glib::ustring& value)
+SpoonMessage::addQuery(const std::string& name, const std::string& value)
 {
     m_query.insert(std::make_pair(name, value));
 }
 
-Glib::ustring
+std::string
 SpoonMessage::get_url()
 {
-    Glib::ustring url{m_host};
+    std::string url{m_host};
     url.reserve(256);
     if (url.at(url.length()-1) != '/' &&
         (!m_path.empty() && m_path.at(0) != '/')) {
@@ -94,13 +94,13 @@ SpoonMessage::get_url()
     }
     url += m_path;
     if (!m_query.empty()) {
-        Glib::ustring query("?");
+        std::string query("?");
         for (auto entry : m_query) {
             if (query.length() > 1) {
                 query += "&";
             }
-            Glib::ustring escaped_name = Glib::uri_escape_string(entry.first, {}, true);
-            Glib::ustring escaped_value = Glib::uri_escape_string(entry.second, {}, true);   // "," will not be understood if escaped in our case
+            auto escaped_name = Glib::uri_escape_string(entry.first, {}, true);
+            auto escaped_value = Glib::uri_escape_string(entry.second, {}, true);   // "," will not be understood if escaped in our case
             query += escaped_name + "=" + escaped_value;
         }
         url += query;
@@ -122,7 +122,7 @@ SpoonMessage::decodeStatus(int status)
 {
     switch (status) {
     case SOUP_STATUS_NONE:
-        return "No status available. (Eg, the message has not been sent yet)";
+        return "No status available. (eg., the message has not been sent yet)";
     case SOUP_STATUS_CONTINUE:
         return "Continue (HTTP)";
     case SOUP_STATUS_SWITCHING_PROTOCOLS:
@@ -188,7 +188,7 @@ SpoonMessage::decodeStatus(int status)
     }
 }
 
-SpoonMessageDirect::SpoonMessageDirect(const Glib::ustring& host, const Glib::ustring& path)
+SpoonMessageDirect::SpoonMessageDirect(const std::string& host, const std::string& path)
 : SpoonMessage(host, path)
 {
 }
@@ -255,10 +255,11 @@ SpoonMessageDirect::callback(GObject *source, GAsyncResult *result, gpointer use
 void
 SpoonMessageDirect::send()
 {
-    SoupMessage* msg = soup_message_new(get_method(), get_url().c_str());
+    auto url =get_url();
+    SoupMessage* msg = soup_message_new(get_method(), url.c_str());
     GCancellable* cancellable = get_cancelable();
     psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
-        return psc::fmt::format("send {} url {} msg {}", get_method(), get_url(), static_cast<void*>(msg));
+        return psc::fmt::format("send {} url {} msg {}", get_method(), url, static_cast<void*>(msg));
     });
     soup_session_send_and_read_async(
            m_spoonSession->get_session(), msg, G_PRIORITY_DEFAULT, cancellable, SpoonMessageDirect::callback, this);
@@ -267,7 +268,7 @@ SpoonMessageDirect::send()
 
 
 void
-SpoonMessageDirect::emit(const Glib::ustring& error, int status, const Glib::RefPtr<Glib::ByteArray>& data)
+SpoonMessageDirect::emit(const std::string& error, int status, const Glib::RefPtr<Glib::ByteArray>& data)
 {
     m_gbytes = data;
     m_signal_receive.emit(error, status, this);
@@ -296,7 +297,7 @@ SpoonWebSocketStream::signal_receive_data()
 }
 
 void
-SpoonWebSocketStream::sendText(const Glib::ustring& text)
+SpoonWebSocketStream::sendText(const std::string& text)
 {
     soup_websocket_connection_send_text(m_connection, text.c_str());
 }
@@ -320,7 +321,7 @@ SpoonWebSocketStream::message(
         strm->notify(type, data);
     }
     else {
-        std::cout << "SpoonWebSocketStream::message no user_data" << std::endl;
+        psc::log::Log::logAdd(psc::log::Level::Error, "SpoonWebSocketStream::message no user_data");
     }
 }
 
@@ -346,7 +347,7 @@ SpoonWebSocketStream::getInfo()
 }
 
 
-SpoonMessageWebSocket::SpoonMessageWebSocket(const Glib::ustring& host, const Glib::ustring& path)
+SpoonMessageWebSocket::SpoonMessageWebSocket(const std::string& host, const std::string& path)
 : SpoonMessage(host, path)
 {
 }
@@ -418,10 +419,11 @@ SpoonMessageWebSocket::callback(GObject *source, GAsyncResult *result, gpointer 
 void
 SpoonMessageWebSocket::send()
 {
-    auto* msg = soup_message_new(get_method(), get_url().c_str());
+    auto url = get_url();
+    auto* msg = soup_message_new(get_method(), url.c_str());
     GCancellable* cancellable = get_cancelable();
     psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
-        return psc::fmt::format("send {} url {} msg {}", get_method(), get_url(), static_cast<void*>(msg));
+        return psc::fmt::format("send {} url {} msg {}", get_method(), url, static_cast<void*>(msg));
     });
     soup_session_websocket_connect_async(
         SOUP_SESSION(m_spoonSession->get_session()) // session
@@ -437,19 +439,21 @@ SpoonMessageWebSocket::send()
 }
 
 void
-SpoonMessageWebSocket::notify(const Glib::ustring& error, int status, SoupWebsocketConnection* connection)
+SpoonMessageWebSocket::notify(const std::string& error, int status, SoupWebsocketConnection* connection)
 {
     std::shared_ptr<SpoonWebSocketStream> webStrm;
-    if (connection != nullptr && error.empty() && status == 101) {
+    if (connection != nullptr && error.empty() && status == SOUP_STATUS_SWITCHING_PROTOCOLS) {
         webStrm = std::make_shared<SpoonWebSocketStream>(connection);
     }
     else {
-        std::cout << "SpoonMessageWebSocket::emit error " << error << " status " << status << std::endl;
+        psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
+            return std::format("SpoonMessageWebSocket::notify error {} status {} ", error, status);
+        });
     }
     m_signal_receive.emit(error, status, webStrm);
 }
 
-SpoonMessageStream::SpoonMessageStream(const Glib::ustring& host, const Glib::ustring& path)
+SpoonMessageStream::SpoonMessageStream(const std::string& host, const std::string& path)
 : SpoonMessage(host, path)
 {
 }
@@ -512,9 +516,10 @@ SpoonMessageStream::callback(GObject *source, GAsyncResult *result, gpointer use
 void
 SpoonMessageStream::send()
 {
-    SoupMessage* msg = soup_message_new(get_method(), get_url().c_str());
+    auto url = get_url();
+    SoupMessage* msg = soup_message_new(get_method(), url.c_str());
     psc::log::Log::logAdd(psc::log::Level::Debug, [&] {
-        return psc::fmt::format("send {} url {} msg {}", get_method(), get_url(), static_cast<void*>(msg));
+        return psc::fmt::format("send {} url {} msg {}", get_method(), url, static_cast<void*>(msg));
     });
     GCancellable* cancellable = get_cancelable();
     soup_session_send_async(
@@ -524,7 +529,7 @@ SpoonMessageStream::send()
 
 
 void
-SpoonMessageStream::emit(const Glib::ustring& error, int status, GInputStream* stream)
+SpoonMessageStream::emit(const std::string& error, int status, GInputStream* stream)
 {
     m_stream = stream;
     m_signal_receive.emit(error, status, this);

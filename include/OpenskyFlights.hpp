@@ -44,28 +44,34 @@ public:
 
     void parse(JsonArray* state);
 
-    static constexpr auto IDX_ICAO24{0u};
-    static constexpr auto IDX_CALLSIGN{1u};
-    static constexpr auto IDX_COUNTRY{2u};
-    static constexpr auto IDX_TIME_POS{3u};
-    static constexpr auto IDX_CONTACT{4u};
-    static constexpr auto IDX_LONGITUDE{5u};
-    static constexpr auto IDX_LATITUDE{6u};
-    static constexpr auto IDX_BARO_ALTITUDE{7u};
-    static constexpr auto IDX_ON_GROUND{8u};
-    static constexpr auto IDX_VELOCITY{9u};
-    static constexpr auto IDX_TRACK{10u};
-    static constexpr auto IDX_VERTICAL_RATE{11u};
-    static constexpr auto IDX_GEO_ALTITUDE{13u};
-    static constexpr auto IDX_SQUAKE{14u};
-    static constexpr auto IDX_SPI{15u};
-    static constexpr auto IDX_POSITION_SRC{16u};
-    static constexpr auto IDX_CATEGORY{17u};
+    enum class IDX_FLD : uint32_t {
+    ICAO24          // 0u
+    , CALLSIGN      // 1u
+    , COUNTRY       // 2u
+    , TIME_POS      // 3u
+    , CONTACT       // 4u
+    , LONGITUDE     // 5u
+    , LATITUDE      // 6u
+    , BARO_ALTITUDE // 7u
+    , ON_GROUND     // 8u
+    , VELOCITY      // 9u
+    , TRACK         // 10u
+    , VERTICAL_RATE // 11u
+    , UNKNOWN12     // 12u
+    , GEO_ALTITUDE  // 13u
+    , SQUAKE        // 14u
+    , SPI           // 15u
+    , POSITION_SRC  // 16u
+    , CATEGORY      // 17u
+    };
+    static guint FLD_IDX(IDX_FLD idxFld) {
+        return static_cast<guint>(idxFld);
+    }
 protected:
-    bool isValue(JsonArray* state, guint idx, guint stateLen);
-    double getDouble(JsonArray* state, guint idx, guint stateLen);
-    std::string getString(JsonArray* state, guint idx, guint stateLen);
-    bool getBoolean(JsonArray* state, guint idx, guint stateLen);
+    bool isValue(JsonArray* state, IDX_FLD idx, guint stateLen);
+    double getDouble(JsonArray* state, IDX_FLD idx, guint stateLen);
+    std::string getString(JsonArray* state, IDX_FLD idx, guint stateLen);
+    bool getBoolean(JsonArray* state, IDX_FLD idx, guint stateLen);
 
 };
 

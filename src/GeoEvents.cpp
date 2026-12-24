@@ -117,7 +117,7 @@ UsgsEventsConfig::filter(std::vector<PtrFeature>& feats)
         auto dt = getDateTime(props);
         return (dt.compare(queryFrom) < 0);
     });
-    feats.erase(rmRange.begin(), feats.end());
+    feats.erase(rmRange.begin(), rmRange.end());
 }
 
 void
@@ -320,6 +320,8 @@ EmscEventsConfig::getId(const PtrProperties& props)
    string source_id=2100163
    string time=2026-12-05T12:20:40.0Z
    string unid=20261205_0000163
+
+   use source_id on evid to query some additional infos
  */
 Glib::ustring
 EmscEventsConfig::getInfo(const PtrProperties& props)

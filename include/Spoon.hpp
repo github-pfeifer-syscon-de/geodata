@@ -41,7 +41,7 @@ class SpoonMessage;
 class SpoonSession
 {
 public:
-    SpoonSession(const Glib::ustring& user_agent);
+    SpoonSession(const std::string& user_agent);
     virtual ~SpoonSession();
 
     void send(std::shared_ptr<SpoonMessage> msg);
@@ -57,11 +57,11 @@ private:
 class SpoonMessage
 {
 public:
-    SpoonMessage(const Glib::ustring& host, const Glib::ustring& path);
+    SpoonMessage(const std::string& host, const std::string& path);
     SpoonMessage(const SpoonMessage& msg) = default;
     virtual ~SpoonMessage() = default;
-    void addQuery(const Glib::ustring& name, const Glib::ustring& value);
-    Glib::ustring get_url();
+    void addQuery(const std::string& name, const std::string& value);
+    std::string get_url();
     void set_spoon_session(SpoonSession* spoonSession) {
         m_spoonSession = spoonSession;
     }
@@ -79,11 +79,11 @@ public:
     static const char* decodeStatus(int status);
 
 protected:
-    Glib::ustring m_host;
-    Glib::ustring m_path;
+    std::string m_host;
+    std::string m_path;
     SpoonSession* m_spoonSession{nullptr};
 private:
-    std::map<Glib::ustring, Glib::ustring> m_query;
+    std::map<std::string, std::string> m_query;
 };
 
 // a message for which the content is passed in memory
@@ -91,10 +91,10 @@ class SpoonMessageDirect
 : public SpoonMessage
 {
 public:
-    SpoonMessageDirect(const Glib::ustring& host, const Glib::ustring& path);
+    SpoonMessageDirect(const std::string& host, const std::string& path);
     SpoonMessageDirect(const SpoonMessageDirect& msg) = default;
     virtual ~SpoonMessageDirect() = default;
-    using type_signal_receive = sigc::signal<void(const Glib::ustring& error, int status, SpoonMessageDirect* message)>;
+    using type_signal_receive = sigc::signal<void(const std::string& error, int status, SpoonMessageDirect* message)>;
     // on notification check in this order
     //  - error anything went seriously wrong with soup
     //  - status anything went wrong on the remote side usually status <> OK
@@ -103,7 +103,7 @@ public:
     type_signal_receive signal_receive();
     void send() override;
     static void callback(GObject *source, GAsyncResult *result, gpointer user_data);
-    void emit(const Glib::ustring& error, int status, const Glib::RefPtr<Glib::ByteArray>& data);
+    void emit(const std::string& error, int status, const Glib::RefPtr<Glib::ByteArray>& data);
     Glib::RefPtr<Glib::ByteArray> get_bytes() {
         return m_gbytes;
     }
@@ -125,7 +125,7 @@ public:
     void setKeepAliveIntervalSeconds(guint sec) {
         soup_websocket_connection_set_keepalive_interval(m_connection, sec);
     }
-    void sendText(const Glib::ustring& text);
+    void sendText(const std::string& text);
     std::string getInfo();
     using type_signal_send_receive = sigc::signal<void(gint type, const Glib::RefPtr<Glib::ByteArray>& data)>;
     type_signal_send_receive signal_receive_data();
@@ -153,11 +153,11 @@ class SpoonMessageWebSocket
 : public SpoonMessage
 {
 public:
-    SpoonMessageWebSocket(const Glib::ustring& host, const Glib::ustring& path);
+    SpoonMessageWebSocket(const std::string& host, const std::string& path);
     SpoonMessageWebSocket(const SpoonMessageWebSocket& msg) = default;
     virtual ~SpoonMessageWebSocket() = default;
-    void notify(const Glib::ustring& error, int status, SoupWebsocketConnection* conn);
-    using type_signal_receive = sigc::signal<void(const Glib::ustring& error, int status, const std::shared_ptr<SpoonWebSocketStream>& webStrm)>;
+    void notify(const std::string& error, int status, SoupWebsocketConnection* conn);
+    using type_signal_receive = sigc::signal<void(const std::string& error, int status, const std::shared_ptr<SpoonWebSocketStream>& webStrm)>;
 
     // on notification check in this order
     //  - error anything went seriously wrong with soup
@@ -180,10 +180,10 @@ class SpoonMessageStream
 : public SpoonMessage
 {
 public:
-    SpoonMessageStream(const Glib::ustring& host, const Glib::ustring& path);
+    SpoonMessageStream(const std::string& host, const std::string& path);
     SpoonMessageStream(const SpoonMessageStream& msg) = default;
     virtual ~SpoonMessageStream() = default;
-    using type_signal_receive = sigc::signal<void(const Glib::ustring& error, int status, SpoonMessageStream* message)>;
+    using type_signal_receive = sigc::signal<void(const std::string& error, int status, SpoonMessageStream* message)>;
     // on notification check in this order
     //  - error anything went seriously wrong with soup
     //  - status anything went wrong on the remote side usually status <> OK
@@ -192,7 +192,7 @@ public:
     type_signal_receive signal_receive();
     void send() override;
     static void callback(GObject *source, GAsyncResult *result, gpointer user_data);
-    void emit(const Glib::ustring& error, int status, GInputStream* stream);
+    void emit(const std::string& error, int status, GInputStream* stream);
     GInputStream* get_stream()
     {
         return m_stream;
