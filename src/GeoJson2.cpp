@@ -71,7 +71,7 @@ JsonProperties::JsonProperties(JsonObject* propObj, const std::string& ctx)
 }
 
 ValueType
-Properties::getType(const Glib::ustring& key)
+Properties::getType(const Glib::ustring& key) const
 {
     auto iter = m_properties.find(key);
     if (iter != m_properties.end()) {
@@ -81,8 +81,20 @@ Properties::getType(const Glib::ustring& key)
     return ValueType::Null;
 }
 
+bool
+Properties::isUseableAsDouble(const Glib::ustring& key) const
+{
+    auto iter = m_properties.find(key);
+    if (iter != m_properties.end()) {
+        auto& val = iter->second;
+        auto type = val->getValueType();
+        return type == ValueType::Double ||type == ValueType::Integer;
+    }
+    return false;
+}
+
 int64_t
-Properties::getInteger(const Glib::ustring& key)
+Properties::getInteger(const Glib::ustring& key) const
 {
     auto iter = m_properties.find(key);
     if (iter != m_properties.end()) {
@@ -96,7 +108,7 @@ Properties::getInteger(const Glib::ustring& key)
 }
 
 double
-Properties::getDouble(const Glib::ustring& key)
+Properties::getDouble(const Glib::ustring& key) const
 {
     auto iter = m_properties.find(key);
     if (iter != m_properties.end()) {
@@ -115,7 +127,7 @@ Properties::getDouble(const Glib::ustring& key)
 }
 
 bool
-Properties::getBool(const Glib::ustring& key)
+Properties::getBool(const Glib::ustring& key) const
 {
     auto iter = m_properties.find(key);
     if (iter != m_properties.end()) {
@@ -129,7 +141,7 @@ Properties::getBool(const Glib::ustring& key)
 }
 
 Glib::ustring
-Properties::getString(const Glib::ustring& key)
+Properties::getString(const Glib::ustring& key) const
 {
     auto iter = m_properties.find(key);
     if (iter != m_properties.end()) {
@@ -143,7 +155,7 @@ Properties::getString(const Glib::ustring& key)
 }
 
 std::map<Glib::ustring, psc::geo::ValueType>
-Properties::getKeys()
+Properties::getKeys() const
 {
     std::map<Glib::ustring, psc::geo::ValueType> keys;
     for (auto& prop : m_properties) {

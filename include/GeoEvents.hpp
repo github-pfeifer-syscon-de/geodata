@@ -24,6 +24,7 @@
 #include <vector>
 #include <chrono>
 #include <variant>
+#include <map>
 
 #include "GenericGeo.hpp"
 #include "Updateable.hpp"
@@ -84,6 +85,7 @@ class UnitRichter
 public:
     UnitRichter() = default;
     virtual ~UnitRichter() = default;
+    // use as is, could include variant
 };
 
 class UnitLink
@@ -98,28 +100,35 @@ public:
     }
 };
 
+enum class LabelType
+{
+    UsgsId
+    ,EmscId
+    ,Magnitude
+    ,Time
+    ,Region
+    ,Link
+    ,Depth
+};
+
 class Value
 {
 public:
-    Value(const std::string& label, VALUE_TYPE& value, const std::shared_ptr<Unit>& unit)
-    : m_label{label}
-    , m_value{value}
+    Value(const VALUE_TYPE& value, const std::shared_ptr<Unit>& unit)
+    : m_value{value}
     , m_unit{unit}
     {
     }
     virtual ~Value() = default;
-    std::string m_label;
     VALUE_TYPE m_value;
     std::shared_ptr<Unit> m_unit;
-    std::string getLabel() {
-        return m_label;
-    }
     VALUE_TYPE getValue() {
         return m_value;
     }
     std::shared_ptr<Unit> getUnit() {
         return m_unit;
     }
+    static std::string toString(LabelType labelType);
 };
 
 
@@ -172,7 +181,7 @@ public:
         return m_queryTimeRange;
     }
     virtual Glib::ustring getInfo(const PtrProperties& props);
-    virtual std::vector<Value> getValues(const PtrProperties& props) = 0;
+    virtual std::map<LabelType, Value> getValues(const PtrProperties& props) = 0;
     static std::vector<std::shared_ptr<GeoEventsConfig>> getServices();
     static std::shared_ptr<Unit> defaultUnit;
     static std::shared_ptr<UnitDateISO> unitDateISO;
@@ -222,7 +231,7 @@ public:
         auto us = std::chrono::duration<gint64, std::micro>(timeSpan);
         return std::chrono::duration_cast<std::chrono::hours>(us);
     }
-    std::vector<Value> getValues(const PtrProperties& props) override;
+    std::map<LabelType, Value> getValues(const PtrProperties& props) override;
 
     void getEvents() override;
     static constexpr USGS_LINK usgs_links[] {
@@ -267,7 +276,7 @@ public:
     static constexpr auto PROP_REGION{"flynn_region"};
     // this link was found by hand, it may change over time...
     static constexpr auto BASE_LINK{"https://www.seismicportal.eu/eventdetails.html?unid="};
-    std::vector<Value> getValues(const PtrProperties& props) override;
+    std::map<LabelType, Value> getValues(const PtrProperties& props) override;
 
     void getEvents() override;
 protected:

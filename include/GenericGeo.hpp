@@ -125,12 +125,13 @@ public:
     explicit Properties(const Properties& other) = delete;
     virtual ~Properties() = default;
 
-    ValueType getType(const Glib::ustring& key);
-    int64_t getInteger(const Glib::ustring& key);
-    double getDouble(const Glib::ustring& key);
-    bool getBool(const Glib::ustring& key);
-    Glib::ustring getString(const Glib::ustring& key);
-    std::map<Glib::ustring, psc::geo::ValueType> getKeys();
+    ValueType getType(const Glib::ustring& key) const;
+    bool isUseableAsDouble(const Glib::ustring& key) const;
+    int64_t getInteger(const Glib::ustring& key) const;
+    double getDouble(const Glib::ustring& key) const;
+    bool getBool(const Glib::ustring& key) const;
+    Glib::ustring getString(const Glib::ustring& key) const;
+    std::map<Glib::ustring, psc::geo::ValueType> getKeys() const;
 
 protected:
     std::map<Glib::ustring, std::unique_ptr<PropValueBase>> m_properties;

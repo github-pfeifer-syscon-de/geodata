@@ -44,6 +44,29 @@ GeoEventsConfig::getServices()
     return services;
 }
 
+std::string
+Value::toString(LabelType labelType)
+{
+    using enum LabelType;
+    switch (labelType) {
+    case UsgsId:
+        return "Usgs id";
+    case EmscId:
+        return "Emsc id";
+    case Magnitude:
+        return "Magnitude";
+    case Time:
+        return "Time";
+    case Region:
+        return "Region";
+    case Link:
+        return "Link";
+    case Depth:
+        return "Depth";
+    default:
+        return "?";
+    }
+}
 void
 GeoEventsConfig::addListener(GeoEventListener* geoEventListener)
 {
@@ -104,10 +127,11 @@ Glib::ustring
 GeoEventsConfig::getInfo(const PtrProperties& props)
 {
     Glib::ustring info;
-    info.reserve(256);
+    info.reserve(512);
     auto values = getValues(props);
-    for (auto& value : values) {
-        info += value.getLabel() + ": " + value.getUnit()->toString(value.getValue()) + "\n";
+    for (auto [key, value] : values) {
+        info += Value::toString(key) + ": "
+                   + value.getUnit()->toString(value.getValue()) + "\n";
     }
     return info;
 }
@@ -208,39 +232,33 @@ UsgsEventsConfig::getDateTime(const PtrProperties& props)
    // the link states a depth of 571km no infos on this here
  */
 
-std::vector<Value>
+std::map<LabelType, Value>
 UsgsEventsConfig::getValues(const PtrProperties& props)
 {
-    std::vector<Value> ret;
-    ret.reserve(16);
+    std::map<LabelType, Value> ret;
     if (props->getType(PROP_CODE) == ValueType::String) {
         VALUE_TYPE idVal(props->getString(PROP_CODE));
-        ret.emplace_back(std::move(Value{"id"
-            , idVal
-            , defaultUnit}));
+        ret.emplace(std::make_pair(LabelType::UsgsId,
+            Value{std::move(idVal), defaultUnit}));
     }
     VALUE_TYPE magn(props->getDouble(PROP_MAGNITUDE));
-    ret.emplace_back(std::move(Value{"magnitude"
-        , magn
-        , unitRichter}));
+    ret.emplace(std::make_pair(LabelType::Magnitude,
+        Value{std::move(magn), unitRichter}));
     if (props->getType(PROP_TIME) == ValueType::Integer) {
         auto dt = getDateTime(props);
         VALUE_TYPE time(dt ? dt.format_iso8601() : "");
-        ret.emplace_back(std::move(Value{"time"
-            , time
-            , unitDateISO}));
+        ret.emplace(std::make_pair(LabelType::Time,
+            Value{std::move(time), unitDateISO}));
     }
     if (props->getType(PROP_PLACE) == ValueType::String) {
         VALUE_TYPE place(props->getString(PROP_PLACE));
-        ret.emplace_back(std::move(Value{"region"
-            , place
-            , defaultUnit}));
+        ret.emplace(std::make_pair(LabelType::Region,
+            Value{std::move(place), defaultUnit}));
     }
     if (props->getType(PROP_URL) == ValueType::String) {
         VALUE_TYPE url(props->getString(PROP_URL));
-        ret.emplace_back(std::move(Value{"link"
-            , url
-            , unitLink}));
+        ret.emplace(std::make_pair(LabelType::Link,
+            Value{ std::move(url), unitLink}));
     }
     return ret;
 }
@@ -350,45 +368,38 @@ EmscEventsConfig::getId(const PtrProperties& props)
    string time=2026-12-05T12:20:40.0Z
    string unid=20261205_0000163
  */
-std::vector<Value>
+std::map<LabelType, Value>
 EmscEventsConfig::getValues(const PtrProperties& props)
 {
-    std::vector<Value> ret;
-    ret.reserve(16);
+    std::map<LabelType, Value> ret;
     if (props->getType(PROP_UNID) == ValueType::String) {
         VALUE_TYPE idVal(props->getString(PROP_UNID));
-        ret.emplace_back(std::move(Value{"id"
-            , idVal
-            , defaultUnit}));
+        ret.emplace(std::make_pair(LabelType::EmscId,
+                Value{std::move(idVal), defaultUnit}));
     }
     VALUE_TYPE magnVal(props->getDouble(PROP_MAGNITUDE));
-    ret.emplace_back(std::move(Value{"magnitude"
-        , magnVal
-        , unitRichter}));
+    ret.emplace(std::make_pair(LabelType::Magnitude,
+            Value{std::move(magnVal), unitRichter}));
     if (props->getType(PROP_TIME) == ValueType::String) {
         VALUE_TYPE timeVal(props->getString(PROP_TIME));
-        ret.emplace_back(std::move(Value{"time"
-            , timeVal
-            , unitDateISO}));
+        ret.emplace(std::make_pair(LabelType::Time,
+            Value{std::move(timeVal), unitDateISO}));
     }
     if (props->getType(PROP_REGION) == ValueType::String) {
         VALUE_TYPE placeVal(props->getString(PROP_REGION));
-        ret.emplace_back(std::move(Value{"region"
-            , placeVal
-            , defaultUnit}));
+        ret.emplace(std::make_pair(LabelType::Region,
+            Value{std::move(placeVal), defaultUnit}));
     }
     if (props->getType(PROP_UNID) == ValueType::String) {
         auto url = BASE_LINK + Glib::uri_escape_string(props->getString(PROP_UNID), {}, true);
         VALUE_TYPE urlVal(url);
-        ret.emplace_back(std::move(Value{"link"
-            , urlVal
-            , unitLink}));
+        ret.emplace(std::make_pair(LabelType::Link,
+            Value{std::move(urlVal), unitLink}));
     }
-    if (props->getType(PROP_DEPTH) == ValueType::Double) {
+    if (props->isUseableAsDouble(PROP_DEPTH)) {
         VALUE_TYPE depthVal(props->getDouble(PROP_DEPTH));
-        ret.emplace_back(std::move(Value{"depth"
-            , depthVal
-            , unitKm}));
+        ret.emplace(std::make_pair(LabelType::Depth,
+            Value{std::move(depthVal), unitKm}));
     }
     return ret;
 }
