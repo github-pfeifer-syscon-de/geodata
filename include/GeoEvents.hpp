@@ -23,15 +23,105 @@
 #include <memory>
 #include <vector>
 #include <chrono>
+#include <variant>
 
 #include "GenericGeo.hpp"
 #include "Updateable.hpp"
 
 namespace psc::geo {
 
-enum class EventType {
+enum class EventType
+{
     Quake,
 };
+
+using VALUE_TYPE = std::variant<double, std::string>;
+
+class Unit
+{
+public:
+    Unit() = default;
+    virtual ~Unit() = default;
+    virtual std::string toString(const VALUE_TYPE& value) {
+        if (std::holds_alternative<double>(value)) {
+            auto dbl = std::get<double>(value);
+            return Glib::ustring::sprintf("%.2lf", dbl);
+        }
+        if (std::holds_alternative<std::string>(value)) {
+            auto str = std::get<std::string>(value);
+            return str;
+        }
+        return "?";
+    }
+};
+
+class UnitDateISO
+: public Unit
+{
+public:
+    UnitDateISO() = default;
+    virtual ~UnitDateISO() = default;
+    // use as is
+};
+
+class UnitKm
+: public Unit
+{
+public:
+    UnitKm() = default;
+    virtual ~UnitKm() = default;
+
+    std::string toString(const VALUE_TYPE& value) override {
+        auto base = Unit::toString(value);
+        base += " km";
+        return base;
+    }
+};
+
+class UnitRichter
+: public Unit
+{
+public:
+    UnitRichter() = default;
+    virtual ~UnitRichter() = default;
+};
+
+class UnitLink
+: public Unit
+{
+public:
+    UnitLink() = default;
+    virtual ~UnitLink() = default;
+    std::string toString(const VALUE_TYPE& value) override {
+        auto base = Unit::toString(value);
+        return "<a href=\"" + base + "\">" + base + "</a>";
+    }
+};
+
+class Value
+{
+public:
+    Value(const std::string& label, VALUE_TYPE& value, const std::shared_ptr<Unit>& unit)
+    : m_label{label}
+    , m_value{value}
+    , m_unit{unit}
+    {
+    }
+    virtual ~Value() = default;
+    std::string m_label;
+    VALUE_TYPE m_value;
+    std::shared_ptr<Unit> m_unit;
+    std::string getLabel() {
+        return m_label;
+    }
+    VALUE_TYPE getValue() {
+        return m_value;
+    }
+    std::shared_ptr<Unit> getUnit() {
+        return m_unit;
+    }
+};
+
 
 class GeoEventListener
 {
@@ -81,8 +171,15 @@ public:
     std::chrono::hours getQueryTimeRange()  {
         return m_queryTimeRange;
     }
-    virtual Glib::ustring getInfo(const PtrProperties& props) = 0;
+    virtual Glib::ustring getInfo(const PtrProperties& props);
+    virtual std::vector<Value> getValues(const PtrProperties& props) = 0;
     static std::vector<std::shared_ptr<GeoEventsConfig>> getServices();
+    static std::shared_ptr<Unit> defaultUnit;
+    static std::shared_ptr<UnitDateISO> unitDateISO;
+    static std::shared_ptr<UnitKm> unitKm;
+    static std::shared_ptr<UnitRichter> unitRichter;
+    static std::shared_ptr<UnitLink> unitLink;
+
 protected:
     static std::vector<std::shared_ptr<GeoEventsConfig>> services;
     std::vector<GeoEventListener*> m_geoEventListeners;
@@ -120,12 +217,14 @@ public:
     static constexpr auto PROP_PLACE{"place"};
     static constexpr auto PROP_URL{"url"};
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
-    Glib::ustring getInfo(const PtrProperties& props) override;
     static Glib::DateTime getDateTime(const PtrProperties& props);
     static std::chrono::hours toHours(Glib::TimeSpan timeSpan) {
-        return std::chrono::hours(timeSpan / G_TIME_SPAN_HOUR);
+        auto us = std::chrono::duration<gint64, std::micro>(timeSpan);
+        return std::chrono::duration_cast<std::chrono::hours>(us);
     }
-     void getEvents() override;
+    std::vector<Value> getValues(const PtrProperties& props) override;
+
+    void getEvents() override;
     static constexpr USGS_LINK usgs_links[] {
         USGS_LINK {
             .magnMin{4.5},
@@ -166,8 +265,9 @@ public:
     static constexpr auto PROP_DEPTH{"depth"};
     static constexpr auto PROP_TIME{"time"};
     static constexpr auto PROP_REGION{"flynn_region"};
-
-    Glib::ustring getInfo(const PtrProperties& props) override;
+    // this link was found by hand, it may change over time...
+    static constexpr auto BASE_LINK{"https://www.seismicportal.eu/eventdetails.html?unid="};
+    std::vector<Value> getValues(const PtrProperties& props) override;
 
     void getEvents() override;
 protected:

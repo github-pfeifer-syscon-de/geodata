@@ -26,6 +26,12 @@
 namespace psc::geo {
 std::vector<std::shared_ptr<GeoEventsConfig>> GeoEventsConfig::services;
 
+std::shared_ptr<Unit> GeoEventsConfig::defaultUnit = std::make_shared<Unit>();
+std::shared_ptr<UnitDateISO> GeoEventsConfig::unitDateISO  = std::make_shared<UnitDateISO>();
+std::shared_ptr<UnitKm> GeoEventsConfig::unitKm = std::make_shared<UnitKm>();
+std::shared_ptr<UnitRichter> GeoEventsConfig::unitRichter = std::make_shared<UnitRichter>();
+std::shared_ptr<UnitLink> GeoEventsConfig::unitLink = std::make_shared<UnitLink>();
+
 std::vector<PtrGeoEventsConfig>
 GeoEventsConfig::getServices()
 {
@@ -94,6 +100,17 @@ GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& error)
     });
 }
 
+Glib::ustring
+GeoEventsConfig::getInfo(const PtrProperties& props)
+{
+    Glib::ustring info;
+    info.reserve(256);
+    auto values = getValues(props);
+    for (auto& value : values) {
+        info += value.getLabel() + ": " + value.getUnit()->toString(value.getValue()) + "\n";
+    }
+    return info;
+}
 
 UsgsEventsConfig::UsgsEventsConfig()
 : m_spoonSession{std::make_unique<SpoonSession>("Usgs events client")}
@@ -190,30 +207,42 @@ UsgsEventsConfig::getDateTime(const PtrProperties& props)
    string url=https://earthquake.usgs.gov/earthquakes/eventpage/us6000ufsm
    // the link states a depth of 571km no infos on this here
  */
-Glib::ustring
-UsgsEventsConfig::getInfo(const PtrProperties& props)
+
+std::vector<Value>
+UsgsEventsConfig::getValues(const PtrProperties& props)
 {
-    Glib::ustring info;
-    info.reserve(256);
+    std::vector<Value> ret;
+    ret.reserve(16);
     if (props->getType(PROP_CODE) == ValueType::String) {
-        info += "id: " + props->getString(PROP_CODE) + "\n";
+        VALUE_TYPE idVal(props->getString(PROP_CODE));
+        ret.emplace_back(std::move(Value{"id"
+            , idVal
+            , defaultUnit}));
     }
-    info += "magnitude: " + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
-    //if (props->getType(PROP_DEPTH) == ValueType::Double) {
-    //    info = "depth=" + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
-    //}
+    VALUE_TYPE magn(props->getDouble(PROP_MAGNITUDE));
+    ret.emplace_back(std::move(Value{"magnitude"
+        , magn
+        , unitRichter}));
     if (props->getType(PROP_TIME) == ValueType::Integer) {
         auto dt = getDateTime(props);
-        info += "time: " + (dt ? dt.format_iso8601() : "") + "\n";
+        VALUE_TYPE time(dt ? dt.format_iso8601() : "");
+        ret.emplace_back(std::move(Value{"time"
+            , time
+            , unitDateISO}));
     }
     if (props->getType(PROP_PLACE) == ValueType::String) {
-        info += "region: " + props->getString(PROP_PLACE) + "\n";
+        VALUE_TYPE place(props->getString(PROP_PLACE));
+        ret.emplace_back(std::move(Value{"region"
+            , place
+            , defaultUnit}));
     }
     if (props->getType(PROP_URL) == ValueType::String) {
-        auto url = props->getString(PROP_URL);
-        info += "link: <a href=\"" + url + "\">" + url + "</a>\n";
+        VALUE_TYPE url(props->getString(PROP_URL));
+        ret.emplace_back(std::move(Value{"link"
+            , url
+            , unitLink}));
     }
-    return info;
+    return ret;
 }
 
 void
@@ -320,29 +349,48 @@ EmscEventsConfig::getId(const PtrProperties& props)
    string source_id=2100163
    string time=2026-12-05T12:20:40.0Z
    string unid=20261205_0000163
-
-   use source_id on evid to query some additional infos
  */
-Glib::ustring
-EmscEventsConfig::getInfo(const PtrProperties& props)
+std::vector<Value>
+EmscEventsConfig::getValues(const PtrProperties& props)
 {
-    Glib::ustring info;
+    std::vector<Value> ret;
+    ret.reserve(16);
     if (props->getType(PROP_UNID) == ValueType::String) {
-        info += "id: " + props->getString(PROP_UNID) + "\n";
+        VALUE_TYPE idVal(props->getString(PROP_UNID));
+        ret.emplace_back(std::move(Value{"id"
+            , idVal
+            , defaultUnit}));
     }
-    info += "magnitude: " + Glib::ustring::sprintf("%.2lf",props->getDouble(PROP_MAGNITUDE)) + "\n";
-    if (props->getType(PROP_DEPTH) == ValueType::Double) {
-        info += "depth: " + Glib::ustring::sprintf("%.2lf", props->getDouble(PROP_DEPTH)) + "\n";
-    }
+    VALUE_TYPE magnVal(props->getDouble(PROP_MAGNITUDE));
+    ret.emplace_back(std::move(Value{"magnitude"
+        , magnVal
+        , unitRichter}));
     if (props->getType(PROP_TIME) == ValueType::String) {
-        info += "time: " + props->getString(PROP_TIME) + "\n";
+        VALUE_TYPE timeVal(props->getString(PROP_TIME));
+        ret.emplace_back(std::move(Value{"time"
+            , timeVal
+            , unitDateISO}));
     }
     if (props->getType(PROP_REGION) == ValueType::String) {
-        info += "region: " + props->getString(PROP_REGION) + "\n";
+        VALUE_TYPE placeVal(props->getString(PROP_REGION));
+        ret.emplace_back(std::move(Value{"region"
+            , placeVal
+            , defaultUnit}));
     }
-
-    return info;
+    if (props->getType(PROP_UNID) == ValueType::String) {
+        auto url = BASE_LINK + Glib::uri_escape_string(props->getString(PROP_UNID), {}, true);
+        VALUE_TYPE urlVal(url);
+        ret.emplace_back(std::move(Value{"link"
+            , urlVal
+            , unitLink}));
+    }
+    if (props->getType(PROP_DEPTH) == ValueType::Double) {
+        VALUE_TYPE depthVal(props->getDouble(PROP_DEPTH));
+        ret.emplace_back(std::move(Value{"depth"
+            , depthVal
+            , unitKm}));
+    }
+    return ret;
 }
-
 
 } /* namespace psc::geo */
