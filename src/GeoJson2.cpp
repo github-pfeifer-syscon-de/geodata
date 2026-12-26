@@ -290,10 +290,15 @@ JsonFeature::readGeometry(JsonObject* geometry, const std::string& ctx)
 }
 
 std::vector<PtrFeature>
-GeoJson2::read(JsonHelper& helper)
+GeoJson2::read(JsonHelper& jsonHelper)
+{
+    return readObject(jsonHelper.get_root_object());
+}
+
+std::vector<PtrFeature>
+GeoJson2::readObject(JsonObject* root)
 {
     std::vector<PtrFeature> features;
-    auto root = helper.get_root_object();
     if (static_cast<bool>(json_object_has_member(root, "type"))) {
         auto type = Glib::ustring(json_object_get_string_member(root, "type"));
         if (type == "FeatureCollection") {
@@ -311,8 +316,13 @@ GeoJson2::read(JsonHelper& helper)
                 throw Json2Exception("GeoJson2 root expected member features not found");
             }
         }
+        else if (type == "Feature") {
+            auto ctx = std::format("Feature");
+            auto feat = std::make_shared<JsonFeature>(root, ctx);
+            features.emplace_back(std::move(feat));
+        }
         else {
-            throw Json2Exception("GeoJson2 root expected type FeatureCollection got");
+            throw Json2Exception(std::format("GeoJson2 root expected type FeatureCollection/Feature got {}", type));
         }
     }
     else {

@@ -142,7 +142,8 @@ public:
     explicit GeoJson2(const GeoJson2& other) = delete;
     virtual ~GeoJson2() = default;
 
-    std::vector<PtrFeature> read(JsonHelper& helper);
+    std::vector<PtrFeature> read(JsonHelper& jsonHelper);
+    std::vector<PtrFeature> readObject(JsonObject* root);
 };
 
 } /* namespace psc::geo */

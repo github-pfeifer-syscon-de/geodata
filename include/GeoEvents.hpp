@@ -128,9 +128,30 @@ public:
     std::shared_ptr<Unit> getUnit() {
         return m_unit;
     }
+    std::string toString();
     static std::string toString(LabelType labelType);
 };
 
+class SubscribeEvents {
+public:
+    SubscribeEvents() = default;
+    virtual ~SubscribeEvents() = default;
+
+    using type_signal_subscription = sigc::signal<void(const std::string& error, int status, EventType eventType, const std::vector<PtrFeature>& events)>;
+    virtual type_signal_subscription signal_subscribe() = 0;
+    virtual void subscribe() = 0;
+    template<typename Rep, typename Period>
+    void setWebsocketKeepAlive(std::chrono::duration<Rep, Period> interval) {
+        m_websocketKeepAlive = std::chrono::duration_cast<std::chrono::hours>(interval);
+    }
+    std::chrono::seconds getWebsocketKeepAlive()  {
+        return m_websocketKeepAlive;
+    }
+protected:
+    std::chrono::seconds m_websocketKeepAlive{60};
+    type_signal_subscription m_signal_subscription;
+
+};
 
 class GeoEventListener
 {
@@ -180,6 +201,12 @@ public:
     std::chrono::hours getQueryTimeRange()  {
         return m_queryTimeRange;
     }
+    Glib::DateTime getQueryTimeLimit() {
+        auto nowUtc = Glib::DateTime::create_now_utc();
+        auto queryHours = getQueryTimeRange();
+        return nowUtc.add_hours(-static_cast<int>(queryHours.count()));
+    }
+    virtual Glib::DateTime getDateTime(const PtrProperties& props) = 0;
     virtual Glib::ustring getInfo(const PtrProperties& props);
     virtual std::map<LabelType, Value> getValues(const PtrProperties& props) = 0;
     static std::vector<std::shared_ptr<GeoEventsConfig>> getServices();
@@ -195,6 +222,8 @@ protected:
     bool isListening(EventType eventType, const std::string& msg);
     void notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events);
     void notifyGeoError(EventType eventType,  const std::string& msg);
+    void filter(std::vector<PtrFeature>& features);
+
     std::chrono::hours m_queryTimeRange{12};
     int32_t m_countLimit{50};
     double m_minMagnitude{4.0};
@@ -226,7 +255,7 @@ public:
     static constexpr auto PROP_PLACE{"place"};
     static constexpr auto PROP_URL{"url"};
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
-    static Glib::DateTime getDateTime(const PtrProperties& props);
+    Glib::DateTime getDateTime(const PtrProperties& props) override;
     static std::chrono::hours toHours(Glib::TimeSpan timeSpan) {
         auto us = std::chrono::duration<gint64, std::micro>(timeSpan);
         return std::chrono::duration_cast<std::chrono::hours>(us);
@@ -250,13 +279,13 @@ public:
     };
 
 protected:
-    void filter(std::vector<PtrFeature>& features);
 
     std::unique_ptr<SpoonSession> m_spoonSession;
 };
 
 class EmscEventsConfig
-    : public GeoEventsConfig {
+: public GeoEventsConfig
+, public SubscribeEvents {
 public:
     EmscEventsConfig();
     explicit EmscEventsConfig(const EmscEventsConfig& other) = delete;
@@ -264,6 +293,8 @@ public:
 
     static constexpr auto URL_ESMC_QUERY_HOST{"https://www.seismicportal.eu"};
     static constexpr auto URL_ESMC_QUERY_PATH{"/fdsnws/event/1/query"};
+    static constexpr auto URL_ESMC_WEBSOCK_HOST{"wss://www.seismicportal.eu/"};
+    static constexpr auto URL_ESMC_WEBSOCK_PATH{"standing_order/websocket"};
     void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
     std::string getName() override {
         return "Emsc";
@@ -277,10 +308,19 @@ public:
     // this link was found by hand, it may change over time...
     static constexpr auto BASE_LINK{"https://www.seismicportal.eu/eventdetails.html?unid="};
     std::map<LabelType, Value> getValues(const PtrProperties& props) override;
+    // use this with signal_subscribe for notifications
+    void subscribe() override;
+    type_signal_subscription signal_subscribe() override;
 
     void getEvents() override;
 protected:
+     Glib::DateTime getDateTime(const PtrProperties& props) override;
+    void webStreamNotification(gint type, const Glib::RefPtr<Glib::ByteArray>& data);
+
     std::unique_ptr<SpoonSession> m_spoonSession;
+    type_signal_subscription m_signal_event_subscribe;
+    std::shared_ptr<SpoonWebSocketStream> m_spoonStrm;
+
 };
 
 

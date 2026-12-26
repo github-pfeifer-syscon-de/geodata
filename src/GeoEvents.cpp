@@ -19,11 +19,19 @@
 #include <iostream>
 #include <JsonHelper.hpp>
 #include <GeoJson2.hpp>
+#include <Log.hpp>
 #include <algorithm>
 
 #include "GeoEvents.hpp"
 
 namespace psc::geo {
+
+std::string
+Value::toString()
+{
+    return m_unit->toString(m_value);
+}
+
 std::vector<std::shared_ptr<GeoEventsConfig>> GeoEventsConfig::services;
 
 std::shared_ptr<Unit> GeoEventsConfig::defaultUnit = std::make_shared<Unit>();
@@ -123,6 +131,24 @@ GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& error)
     });
 }
 
+// filter entries "manually"
+void
+GeoEventsConfig::filter(std::vector<PtrFeature>& feats)
+{
+    auto queryFrom = getQueryTimeLimit();
+    auto rmRange = std::ranges::remove_if(feats
+        , [&](const PtrFeature& feat)->bool {
+       auto props = feat->getProperties();
+       auto mag = props->getDouble(PROP_MAGNITUDE);
+       if (mag < getMinMagnitude()) {
+           return true;
+       }
+       auto dt = getDateTime(props);
+       return (dt.compare(queryFrom) < 0);
+   });
+    feats.erase(rmRange.begin(), rmRange.end());
+}
+
 Glib::ustring
 GeoEventsConfig::getInfo(const PtrProperties& props)
 {
@@ -131,7 +157,7 @@ GeoEventsConfig::getInfo(const PtrProperties& props)
     auto values = getValues(props);
     for (auto [key, value] : values) {
         info += Value::toString(key) + ": "
-                   + value.getUnit()->toString(value.getValue()) + "\n";
+                   + value.toString() + "\n";
     }
     return info;
 }
@@ -139,26 +165,6 @@ GeoEventsConfig::getInfo(const PtrProperties& props)
 UsgsEventsConfig::UsgsEventsConfig()
 : m_spoonSession{std::make_unique<SpoonSession>("Usgs events client")}
 {
-}
-
-// filter entries "manually"
-void
-UsgsEventsConfig::filter(std::vector<PtrFeature>& feats)
-{
-     auto nowUtc = Glib::DateTime::create_now_utc();
-     auto queryHours = getQueryTimeRange();
-     auto queryFrom = nowUtc.add_hours(-static_cast<int>(queryHours.count()));
-     auto rmRange = std::ranges::remove_if(feats
-         , [&](const PtrFeature& feat)->bool {
-        auto props = feat->getProperties();
-        auto mag = props->getDouble(PROP_MAGNITUDE);
-        if (mag < getMinMagnitude()) {
-            return true;
-        }
-        auto dt = getDateTime(props);
-        return (dt.compare(queryFrom) < 0);
-    });
-    feats.erase(rmRange.begin(), rmRange.end());
 }
 
 void
@@ -293,6 +299,7 @@ UsgsEventsConfig::getId(const PtrProperties& props)
 EmscEventsConfig::EmscEventsConfig()
 : m_spoonSession{std::make_unique<SpoonSession>("Emsc events client")}
 {
+
 }
 
 void
@@ -339,11 +346,74 @@ EmscEventsConfig::getEvents()
     auto minMagnitude = std::format("{:.2f}", m_minMagnitude);
     msg->addQuery("minmag", minMagnitude);   // minimum magnitude
     msg->addQuery("format", "json");    // geojson looks fine for this
-    auto dt = Glib::DateTime::create_now_utc();
-    dt = dt.add_hours(-static_cast<int>(m_queryTimeRange.count())); // suppose int hours will be enough
+    auto dt = getQueryTimeLimit();
     msg->addQuery("start", dt.format_iso8601());
     msg->signal_receive().connect(sigc::mem_fun(*this, &EmscEventsConfig::onSignalReceived));
     m_spoonSession->send(msg);
+}
+
+void
+EmscEventsConfig::webStreamNotification(gint type, const Glib::RefPtr<Glib::ByteArray>& data)
+{
+    if (data) {
+        try {
+            JsonHelper jsonHelper;
+            jsonHelper.load_data(data);
+            GeoJson2 geoJson2;
+            auto root = jsonHelper.get_root_object();
+            Glib::ustring action = json_object_get_string_member(root, "action");
+            if (action == "create"
+              ||action == "update") {   // we decide how to handle by id
+                auto data = json_object_get_object_member(root, "data");
+                GeoJson2 geoJson2;
+                std::vector<PtrFeature> events = geoJson2.readObject(data);
+                filter(events);     // as socket may return additional entries
+                if (!events.empty()) {  // only bother if there is something
+                    m_signal_event_subscribe.emit("", 0, EventType::Quake, events);
+                }
+            }
+            else { // keep this as warn for now
+                psc::log::Log::logAdd(psc::log::Level::Info, [&] {
+                    return std::format("Expected action create not found was {}!", action);
+                });
+            }
+        }
+        catch (const std::exception& exc) {
+            std::vector<PtrFeature> events;
+            auto cdata = reinterpret_cast<const char*>(data->get_data());
+            std::string sdata{cdata, data->size()};
+            auto msg = std::format("Error {} parsing content \"{}\"", exc.what(), sdata);
+            m_signal_event_subscribe.emit(msg, 0, EventType::Quake, events);
+        }
+    }
+}
+
+void
+EmscEventsConfig::subscribe()
+{
+    if (!m_spoonStrm) {
+        auto spoonmsg = std::make_shared<SpoonMessageWebSocket>(URL_ESMC_WEBSOCK_HOST, URL_ESMC_WEBSOCK_PATH);
+        spoonmsg->signal_receive().connect([&] (const Glib::ustring& error, int status, const std::shared_ptr<SpoonWebSocketStream>& strm) {
+            if (!error.empty() || status != SOUP_STATUS_SWITCHING_PROTOCOLS) {
+                std::vector<PtrFeature> events;
+                m_signal_event_subscribe.emit(error, status, EventType::Quake, events);
+            }
+            else {
+                m_spoonStrm = strm;
+                if (m_spoonStrm) {
+                    m_spoonStrm->setKeepAliveIntervalSeconds(static_cast<guint>(m_websocketKeepAlive.count()));
+                    m_spoonStrm->signal_receive_data().connect(sigc::mem_fun(*this, &EmscEventsConfig::webStreamNotification));
+                }
+            }
+        });
+        m_spoonSession->send(spoonmsg);
+    }
+}
+
+SubscribeEvents::type_signal_subscription
+EmscEventsConfig::signal_subscribe()
+{
+    return m_signal_event_subscribe;
 }
 
 Glib::ustring
@@ -404,4 +474,14 @@ EmscEventsConfig::getValues(const PtrProperties& props)
     return ret;
 }
 
+Glib::DateTime
+EmscEventsConfig::getDateTime(const PtrProperties& props)
+{
+    Glib::DateTime dt;
+    if (props->getType(PROP_TIME) == ValueType::String) {
+        auto isoTime = props->getString(PROP_TIME);
+        dt = Glib::DateTime::create_from_iso8601(isoTime);
+    }
+    return dt;
+}
 } /* namespace psc::geo */
