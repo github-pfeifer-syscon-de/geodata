@@ -17,6 +17,9 @@
  */
 
 #include <StringUtils.hpp>
+#include <cmath>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/trigonometric.hpp>  //radians
 
 #include "GeoCoordinate.hpp"
 #include "MapProjection.hpp"
@@ -237,6 +240,22 @@ GeoCoordinate::getLinearLongitude() const
     return getCoordRefSystem().toLinearLon(m_longitude);
 }
 
+double
+GeoCoordinate::estimatedSphereDistance(const GeoCoordinate& cord2)
+{
+    // https://en.wikipedia.org/wiki/Geographical_distance
+    // spherical-surface formular phi = latitude, lambda = longitude.
+    auto phi1 = glm::radians(getLatitude());
+    auto lamd1 = glm::radians(getLongitude());
+    auto phi2 = glm::radians( cord2.getLatitude());
+    auto lamd2 = glm::radians( cord2.getLongitude());
+    auto dx = std::cos(phi2) * std::cos(lamd2) - std::cos(phi1) * std::cos(lamd1);
+    auto dy = std::cos(phi2) * std::sin(lamd2) - std::cos(phi1) * std::sin(lamd1);
+    auto dz = std::sin(phi2) - std::sin(phi1);
+    auto Dt = std::hypot(dx, dy,dz);    // R* was eliminated as it will be divided in the next step
+    auto D= 2.0 * CoordRefSystem::EARTH_RADI_WGS84_M * std::asin(Dt / 2.0);
+    return D;
+}
 
 
 GeoBounds::GeoBounds(double westLon, double southLat, double eastLon, double northLat, CoordRefSystem coordRefSys)

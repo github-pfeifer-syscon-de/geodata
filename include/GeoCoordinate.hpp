@@ -73,7 +73,7 @@ public:
     Glib::ustring identifier() const;
     static CoordRefSystem parse(const Glib::ustring& ref);
     bool is_latitude_first() const;
-    static constexpr auto EARTH_RADI_WGS84_M{6378137.0};
+    static constexpr auto EARTH_RADI_WGS84_M{6378137.0};    // equator
     static constexpr auto EPSG3857_MIN{-std::numbers::pi * EARTH_RADI_WGS84_M};
     static constexpr auto EPSG3857_MAX{std::numbers::pi * EARTH_RADI_WGS84_M};
     friend std::ostream& operator<<(std::ostream& os, const CoordRefSystem& myRef) {
@@ -160,6 +160,8 @@ public:
     auto distance(const GeoCoordinate& sub) const->double {
         return std::hypot( m_longitude - sub.m_longitude, m_latitude - sub.m_latitude);
     }
+    double estimatedSphereDistance(const GeoCoordinate& cord2); // will be meter
+
     void setDepthKm(double depthKm) {
         m_depthKm = depthKm;
     }
