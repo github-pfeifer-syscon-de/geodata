@@ -28,7 +28,6 @@
 
 class WebsockTest
 : public Gio::Application
-, public psc::geo::GeoEventListener
 {
 public:
     WebsockTest();
@@ -36,8 +35,7 @@ public:
     virtual ~WebsockTest() = default;
 
     void notifyError(const Glib::ustring& error, int status);
-    void notifyGeoEvents(psc::geo::EventType eventType, const std::vector<psc::geo::PtrFeature>& events) override;
-    void notifyGeoError(psc::geo::EventType eventType, const std::string& error) override;
+    void notifyGeoEvents(psc::geo::EventType eventType, const std::string& error, const std::vector<psc::geo::PtrFeature>& events);
 
     void on_activate() override;
     int getResult();

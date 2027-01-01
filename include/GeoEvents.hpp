@@ -138,8 +138,10 @@ public:
     virtual ~SubscribeEvents() = default;
 
     using type_signal_subscription = sigc::signal<void(const std::string& error, int status, EventType eventType, const std::vector<PtrFeature>& events)>;
-    virtual type_signal_subscription signal_subscribe() = 0;
+    type_signal_subscription signal_subscribe();
     virtual void subscribe() = 0;
+    void unsubscribe();
+    bool checkEventsSubscribed();
     template<typename Rep, typename Period>
     void setWebsocketKeepAlive(std::chrono::duration<Rep, Period> interval) {
         m_websocketKeepAlive = std::chrono::duration_cast<std::chrono::hours>(interval);
@@ -147,20 +149,20 @@ public:
     std::chrono::seconds getWebsocketKeepAlive()  {
         return m_websocketKeepAlive;
     }
+    void onWebStreamCallback(const std::string& error, int status, const std::shared_ptr<SpoonWebSocketStream>& strm);
+    void setSubscribeEventsInit(bool init) {
+        m_init = init;
+    }
+    bool isSubscribeEventsInit() {
+        return m_init;
+    }
 protected:
+    virtual void webStreamNotification(gint type, const Glib::RefPtr<Glib::ByteArray>& data) = 0;
+
     std::chrono::seconds m_websocketKeepAlive{60};
     type_signal_subscription m_signal_subscription;
-
-};
-
-class GeoEventListener
-{
-public:
-    GeoEventListener() = default;
-    explicit GeoEventListener(const GeoEventListener& other) = delete;
-    virtual ~GeoEventListener() = default;
-    virtual void notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events) = 0;
-    virtual void notifyGeoError(EventType eventType, const std::string& error) = 0;
+    std::shared_ptr<SpoonWebSocketStream> m_spoonStrm;
+    bool m_init{true};
 };
 
 
@@ -172,15 +174,18 @@ public:
     explicit GeoEventsConfig(const GeoEventsConfig& other) = delete;
     virtual ~GeoEventsConfig() = default;
 
-    void addListener(GeoEventListener* geoEventListener);
-    void removeListener(GeoEventListener* geoEventListener);
+    using type_signal_events_notification = sigc::signal<void( EventType eventType, const std::string& error, const std::vector<PtrFeature>& events)>;
+    type_signal_events_notification signal_events_notification() {
+        return m_signal_events_notification;
+    }
+
     static constexpr auto PROP_MAGNITUDE{"mag"};
 
     virtual void getEvents() = 0;
     virtual std::string getName() = 0;
     virtual Glib::ustring getId(const psc::geo::PtrProperties& props) = 0;
     /**
-     * the settings are just an option not every service cares about them
+     * the settings are just an option not every service might support the completly e.g. Usgs will not contain events beyond whatever counts as day...
      **/
     void setCountLimit(int32_t countLimit) {
         m_countLimit = countLimit;
@@ -209,7 +214,8 @@ public:
     virtual Glib::DateTime getDateTime(const PtrProperties& props) = 0;
     virtual Glib::ustring getInfo(const PtrProperties& props);
     virtual std::map<LabelType, Value> getValues(const PtrProperties& props) = 0;
-    static std::vector<std::shared_ptr<GeoEventsConfig>> getServices();
+    static std::vector<std::string> getServiceIds();
+    static std::shared_ptr<GeoEventsConfig> createService(const std::string& serviceId);
     static std::shared_ptr<Unit> defaultUnit;
     static std::shared_ptr<UnitDateISO> unitDateISO;
     static std::shared_ptr<UnitKm> unitKm;
@@ -217,11 +223,7 @@ public:
     static std::shared_ptr<UnitLink> unitLink;
 
 protected:
-    static std::vector<std::shared_ptr<GeoEventsConfig>> services;
-    std::vector<GeoEventListener*> m_geoEventListeners;
-    bool isListening(EventType eventType, const std::string& msg);
-    void notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events);
-    void notifyGeoError(EventType eventType,  const std::string& msg);
+    type_signal_events_notification m_signal_events_notification;
     void filter(std::vector<PtrFeature>& features);
 
     std::chrono::hours m_queryTimeRange{12};
@@ -246,9 +248,10 @@ public:
     explicit UsgsEventsConfig(const UsgsEventsConfig& other) = delete;
     virtual ~UsgsEventsConfig() = default;
     static constexpr auto URL_PAST_DAY_HOST{"https://earthquake.usgs.gov"};
-    void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
+    void onSignalReceived(const std::string& error, int status, SpoonMessageStream* message);
+    static constexpr auto EVENTS_ID{"Usgs"};
     std::string getName() override {
-        return "Usgs";
+        return EVENTS_ID;
     }
     static constexpr auto PROP_CODE{"code"};
     static constexpr auto PROP_TIME{"time"};
@@ -291,13 +294,14 @@ public:
     explicit EmscEventsConfig(const EmscEventsConfig& other) = delete;
     virtual ~EmscEventsConfig() = default;
 
+    static constexpr auto EVENTS_ID{"Emsc"};
     static constexpr auto URL_ESMC_QUERY_HOST{"https://www.seismicportal.eu"};
     static constexpr auto URL_ESMC_QUERY_PATH{"/fdsnws/event/1/query"};
     static constexpr auto URL_ESMC_WEBSOCK_HOST{"wss://www.seismicportal.eu/"};
     static constexpr auto URL_ESMC_WEBSOCK_PATH{"standing_order/websocket"};
-    void onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message);
+    void onSignalReceived(const std::string& error, int status, SpoonMessageStream* message);
     std::string getName() override {
-        return "Emsc";
+        return EVENTS_ID;
     }
     Glib::ustring getId(const psc::geo::PtrProperties& props) override;
     static constexpr auto PROP_SOURCE_ID{"source_id"};
@@ -308,19 +312,15 @@ public:
     // this link was found by hand, it may change over time...
     static constexpr auto BASE_LINK{"https://www.seismicportal.eu/eventdetails.html?unid="};
     std::map<LabelType, Value> getValues(const PtrProperties& props) override;
-    // use this with signal_subscribe for notifications
-    void subscribe() override;
-    type_signal_subscription signal_subscribe() override;
 
     void getEvents() override;
+    // use this with signal_subscribe for notifications e.g. (don't call us, we call you)
+    void subscribe() override;
 protected:
      Glib::DateTime getDateTime(const PtrProperties& props) override;
-    void webStreamNotification(gint type, const Glib::RefPtr<Glib::ByteArray>& data);
+    void webStreamNotification(gint type, const Glib::RefPtr<Glib::ByteArray>& data) override;
 
     std::unique_ptr<SpoonSession> m_spoonSession;
-    type_signal_subscription m_signal_event_subscribe;
-    std::shared_ptr<SpoonWebSocketStream> m_spoonStrm;
-
 };
 
 

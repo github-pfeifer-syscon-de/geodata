@@ -35,8 +35,11 @@ WebsockTest::start()
 {
     m_spoonSess = std::make_shared<SpoonSession>("Shoe");
     std::cout << "Spoon created session" << std::endl;
-    auto geoEventsServices = psc::geo::GeoEventsConfig::getServices();
-    m_geoEventsConfig = geoEventsServices[0];
+    auto geoEventsServices = psc::geo::GeoEventsConfig::getServiceIds();
+    std::ranges::for_each(geoEventsServices, [&] (const std::string& id) {
+       std::cout << "Available id " << id << std::endl;
+    });
+    m_geoEventsConfig = psc::geo::GeoEventsConfig::createService(geoEventsServices[0]);
     // need timer for session to get ready
     m_timer = Glib::signal_timeout().connect_seconds([&] {
         if (!m_spoonStrm) {
@@ -64,68 +67,68 @@ WebsockTest::start()
             m_spoonSess->send(spoonmsg);
         }
         if (m_geoEventsConfig) {
-            m_geoEventsConfig->addListener(this);
+            m_geoEventsConfig->signal_events_notification().connect(
+                sigc::mem_fun(*this, &WebsockTest::notifyGeoEvents));
             m_geoEventsConfig->getEvents();
         }
-
         return false;
     }, 5);
 }
 
 void
-WebsockTest::notifyGeoEvents(psc::geo::EventType eventType, const std::vector<psc::geo::PtrFeature>& events)
+WebsockTest::notifyGeoEvents(psc::geo::EventType eventType, const std::string& error, const std::vector<psc::geo::PtrFeature>& events)
 {
-    std::cout << "WebsockTest::notifyGeoEvents got " << events.size() << std::endl;
-    for (const auto& event : events) {
-        auto prop = event->getProperties();
-        std::cout << "id: " << m_geoEventsConfig->getId(prop) << std::endl;
-        auto geom = event->getGeometry();
-        auto pnt = std::dynamic_pointer_cast<psc::geo::Point>(geom);
-        if (pnt) {
-            auto coord = pnt->getCoordinate();
-            std::cout << "   point lon " << coord.getLongitude()
-                      << " lat " << coord.getLatitude() << std::endl;
-        }
-        else {
-            std::cout << "   There is no point..." << std::endl;
-        }
-        if (true) {
-            std::cout << "Info " << m_geoEventsConfig->getInfo(prop) << std::endl;
-        }
-        else {
-            auto keys = prop->getKeys();
-            for (const auto& entry : keys) {
-                auto key = entry.first;
-                auto type = entry.second;
-                switch (type) {
-                case psc::geo::ValueType::Boolean:
-                    std::cout << "   bool " << key << "=" << std::boolalpha << prop->getBool(key) << std::endl;
-                    break;
-                case psc::geo::ValueType::Integer:
-                    std::cout << "   int " << key << "="  << prop->getInteger(key) << std::endl;
-                    break;
-                case psc::geo::ValueType::Double:
-                    std::cout << "   double " << key << "="  << prop->getDouble(key) << std::endl;
-                    break;
-                case psc::geo::ValueType::String:
-                    std::cout << "   string " << key << "="  << prop->getString(key) << std::endl;
-                    break;
-                default:
-                    std::cout << "Unknown type " << static_cast<int>(type) << std::endl;
-                    break;
+    if (!error.empty()) {
+        std::cout << "WebsockTest::notifyGeoEvents"
+             << " error " << error << std::endl;
+        notifyError(error, 0);
+    }
+    else {
+
+        std::cout << "WebsockTest::notifyGeoEvents got " << events.size() << std::endl;
+        for (const auto& event : events) {
+            auto prop = event->getProperties();
+            std::cout << "id: " << m_geoEventsConfig->getId(prop) << std::endl;
+            auto geom = event->getGeometry();
+            auto pnt = std::dynamic_pointer_cast<psc::geo::Point>(geom);
+            if (pnt) {
+                auto coord = pnt->getCoordinate();
+                std::cout << "   point lon " << coord.getLongitude()
+                          << " lat " << coord.getLatitude() << std::endl;
+            }
+            else {
+                std::cout << "   There is no point..." << std::endl;
+            }
+            if (true) {
+                std::cout << "Info " << m_geoEventsConfig->getInfo(prop) << std::endl;
+            }
+            else {
+                auto keys = prop->getKeys();
+                for (const auto& entry : keys) {
+                    auto key = entry.first;
+                    auto type = entry.second;
+                    switch (type) {
+                    case psc::geo::ValueType::Boolean:
+                        std::cout << "   bool " << key << "=" << std::boolalpha << prop->getBool(key) << std::endl;
+                        break;
+                    case psc::geo::ValueType::Integer:
+                        std::cout << "   int " << key << "="  << prop->getInteger(key) << std::endl;
+                        break;
+                    case psc::geo::ValueType::Double:
+                        std::cout << "   double " << key << "="  << prop->getDouble(key) << std::endl;
+                        break;
+                    case psc::geo::ValueType::String:
+                        std::cout << "   string " << key << "="  << prop->getString(key) << std::endl;
+                        break;
+                    default:
+                        std::cout << "Unknown type " << static_cast<int>(type) << std::endl;
+                        break;
+                    }
                 }
             }
         }
     }
 }
-
-void
-WebsockTest::notifyGeoError(psc::geo::EventType eventType, const std::string& error)
-{
-    std::cout << "WebsockTest::notifyGeoError"
-                 << " error " << error << std::endl;
-}
-
 
 void
 WebsockTest::notifyError(const Glib::ustring& error, int status)
@@ -162,7 +165,7 @@ WebsockTest::on_activate()
 int
 WebsockTest::getResult()
 {
-    if (!m_error.empty() || m_status != 101) {  // redirected os the expected status
+    if (!m_error.empty() || m_status != 101) {  // redirected is the expected status
         return 1;
     }
     return 0;

@@ -32,7 +32,6 @@ Value::toString()
     return m_unit->toString(m_value);
 }
 
-std::vector<std::shared_ptr<GeoEventsConfig>> GeoEventsConfig::services;
 
 std::shared_ptr<Unit> GeoEventsConfig::defaultUnit = std::make_shared<Unit>();
 std::shared_ptr<UnitDateISO> GeoEventsConfig::unitDateISO  = std::make_shared<UnitDateISO>();
@@ -40,17 +39,29 @@ std::shared_ptr<UnitKm> GeoEventsConfig::unitKm = std::make_shared<UnitKm>();
 std::shared_ptr<UnitRichter> GeoEventsConfig::unitRichter = std::make_shared<UnitRichter>();
 std::shared_ptr<UnitLink> GeoEventsConfig::unitLink = std::make_shared<UnitLink>();
 
-std::vector<PtrGeoEventsConfig>
-GeoEventsConfig::getServices()
+std::vector<std::string>
+GeoEventsConfig::getServiceIds()
 {
-    if (services.empty()) {
-        auto usgsEventsConfig = std::make_shared<UsgsEventsConfig>();
-        services.emplace_back(std::move(usgsEventsConfig));
-        auto esmcEventsConfig = std::make_shared<EmscEventsConfig>();
-        services.emplace_back(std::move(esmcEventsConfig));
-    }
-    return services;
+    std::vector<std::string> eventsIds;
+    eventsIds.reserve(8);
+    eventsIds.push_back(UsgsEventsConfig::EVENTS_ID);
+    eventsIds.push_back(EmscEventsConfig::EVENTS_ID);
+    return eventsIds;
 }
+
+std::shared_ptr<GeoEventsConfig>
+GeoEventsConfig::createService(const std::string& serviceId)
+{
+    std::shared_ptr<GeoEventsConfig> eventsConfig;
+    if (serviceId == UsgsEventsConfig::EVENTS_ID) {
+        eventsConfig = std::make_shared<UsgsEventsConfig>();
+    }
+    else if (serviceId == EmscEventsConfig::EVENTS_ID) {
+        eventsConfig = std::make_shared<EmscEventsConfig>();
+    }
+    return eventsConfig;
+}
+
 
 std::string
 Value::toString(LabelType labelType)
@@ -75,63 +86,51 @@ Value::toString(LabelType labelType)
         return "?";
     }
 }
-void
-GeoEventsConfig::addListener(GeoEventListener* geoEventListener)
+
+SubscribeEvents::type_signal_subscription
+SubscribeEvents::signal_subscribe()
 {
-    auto alreadyContained = std::ranges::find_if(m_geoEventListeners, [&](const auto& geoEventLsnr)->bool {
-        return (geoEventLsnr == geoEventListener);
-    });
-    if (alreadyContained != m_geoEventListeners.end()) {
-        std::cout << "Already listened!" << std::endl;
-        return;
-    }
-    m_geoEventListeners.push_back(geoEventListener);
+    return m_signal_subscription;
 }
 
 void
-GeoEventsConfig::removeListener(GeoEventListener* geoEventListener)
+SubscribeEvents::unsubscribe()
 {
-    auto toRemove = std::ranges::remove_if(m_geoEventListeners,
-        [&] (const psc::geo::GeoEventListener* geoEventLsnr) -> bool {
-        return (geoEventLsnr == geoEventListener);
-    });
-    m_geoEventListeners.erase(toRemove.begin(), m_geoEventListeners.end());
+    m_spoonStrm.reset();
 }
 
 bool
-GeoEventsConfig::isListening(
-      EventType eventType
-    , const std::string& msg)
+SubscribeEvents::checkEventsSubscribed()
 {
-    if (m_geoEventListeners.empty()) {
-        std::cout << "GeoEventsConfig::notifyGeoEvents"
-                  << " eventType " << static_cast<int>(eventType)
-                  << msg
-                  << " no one is listening!" << std::endl;
-        return false;
+    if (m_init) {   // as long as this hasn't received a response consider it checked
+        return true;
     }
-    return true;
+    if (m_spoonStrm) {
+        // this looks somewhat limited, unsure this will reflect e.g. a failed handshake
+        auto state = soup_websocket_connection_get_state(m_spoonStrm->getConnection());
+        return state == SOUP_WEBSOCKET_STATE_OPEN;
+    }
+    return false;
 }
 
 void
-GeoEventsConfig::notifyGeoEvents(EventType eventType, const std::vector<PtrFeature>& events)
+SubscribeEvents::onWebStreamCallback(const std::string& error, int status, const std::shared_ptr<SpoonWebSocketStream>& strm)
 {
-    isListening(eventType, std::format(" events {}", events.size()));
-    std::ranges::for_each(m_geoEventListeners, [&] (psc::geo::GeoEventListener* geoEventLsnr) {
-        geoEventLsnr->notifyGeoEvents(eventType, events);
-    });
+    m_init = false;
+    if (!error.empty() || status != SOUP_STATUS_SWITCHING_PROTOCOLS) {
+        std::vector<PtrFeature> events;
+        m_signal_subscription.emit(error, status, EventType::Quake, events);
+    }
+    else {
+        m_spoonStrm = strm;
+        if (m_spoonStrm) {
+            m_spoonStrm->setKeepAliveIntervalSeconds(static_cast<guint>(m_websocketKeepAlive.count()));
+            m_spoonStrm->signal_receive_data().connect(sigc::mem_fun(*this, &SubscribeEvents::webStreamNotification));
+        }
+    }
 }
 
-void
-GeoEventsConfig::notifyGeoError(EventType eventType, const std::string& error)
-{
-    isListening(eventType, " error " + error);
-    std::ranges::for_each(m_geoEventListeners, [&] (psc::geo::GeoEventListener* geoEventLsnr) {
-        geoEventLsnr->notifyGeoError(eventType, error);
-    });
-}
-
-// filter entries "manually"
+// filter entries on our side
 void
 GeoEventsConfig::filter(std::vector<PtrFeature>& feats)
 {
@@ -168,7 +167,7 @@ UsgsEventsConfig::UsgsEventsConfig()
 }
 
 void
-UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message)
+UsgsEventsConfig::onSignalReceived(const std::string& error, int status, SpoonMessageStream* message)
 {
     std::string msg;
     if (error.empty() ) {
@@ -181,7 +180,7 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
                     GeoJson2 geoJson2;
                     std::vector<PtrFeature> feats = geoJson2.read(jsonHelper);
                     filter(feats);
-                    notifyGeoEvents(EventType::Quake, feats);
+                    m_signal_events_notification.emit(EventType::Quake, "", feats);
                     return;
                 }
                 catch (const std::exception& exc) {
@@ -199,7 +198,8 @@ UsgsEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
     else {
         msg = std::format("GeoEvent error {}", error);
     }
-    notifyGeoError(EventType::Quake, msg);
+    std::vector<PtrFeature> feats;
+    m_signal_events_notification.emit(EventType::Quake, msg, feats);
 }
 
 Glib::DateTime
@@ -296,14 +296,14 @@ UsgsEventsConfig::getId(const PtrProperties& props)
     return props->getString(PROP_CODE);
 }
 
+
 EmscEventsConfig::EmscEventsConfig()
 : m_spoonSession{std::make_unique<SpoonSession>("Emsc events client")}
 {
-
 }
 
 void
-EmscEventsConfig::onSignalReceived(const Glib::ustring& error, int status, SpoonMessageStream* message)
+EmscEventsConfig::onSignalReceived(const std::string& error, int status, SpoonMessageStream* message)
 {
     std::string msg;
     if (error.empty() ) {
@@ -315,7 +315,7 @@ EmscEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
                     jsonHelper.load_data(gstream);
                     GeoJson2 geoJson2;
                     std::vector<PtrFeature> feats = geoJson2.read(jsonHelper);
-                    notifyGeoEvents(EventType::Quake, feats);
+                    m_signal_events_notification.emit(EventType::Quake, "", feats);
                     return;
                 }
                 catch (const std::exception& exc) {
@@ -333,7 +333,8 @@ EmscEventsConfig::onSignalReceived(const Glib::ustring& error, int status, Spoon
     else {
         msg = std::format("GeoEvent error {}", error);
     }
-    notifyGeoError(EventType::Quake, msg);
+    std::vector<PtrFeature> feats;
+    m_signal_events_notification.emit(EventType::Quake, msg, feats);
 }
 
 void
@@ -353,6 +354,17 @@ EmscEventsConfig::getEvents()
 }
 
 void
+EmscEventsConfig::subscribe()
+{
+    if (!m_spoonStrm || !checkEventsSubscribed()) {
+        setSubscribeEventsInit(true);
+        auto spoonmsg = std::make_shared<SpoonMessageWebSocket>(URL_ESMC_WEBSOCK_HOST, URL_ESMC_WEBSOCK_PATH);
+        spoonmsg->signal_receive().connect(sigc::mem_fun(*this, &SubscribeEvents::onWebStreamCallback));
+        m_spoonSession->send(spoonmsg);
+    }
+}
+
+void
 EmscEventsConfig::webStreamNotification(gint type, const Glib::RefPtr<Glib::ByteArray>& data)
 {
     if (data) {
@@ -367,9 +379,9 @@ EmscEventsConfig::webStreamNotification(gint type, const Glib::RefPtr<Glib::Byte
                 auto data = json_object_get_object_member(root, "data");
                 GeoJson2 geoJson2;
                 std::vector<PtrFeature> events = geoJson2.readObject(data);
-                filter(events);     // as socket may return additional entries
-                if (!events.empty()) {  // only bother if there is something
-                    m_signal_event_subscribe.emit("", 0, EventType::Quake, events);
+                filter(events);         // as socket may return additional entries
+                if (!events.empty()) {     // only bother if there is something
+                    m_signal_subscription.emit("", 0, EventType::Quake, events);
                 }
             }
             else { // keep this as warn for now
@@ -383,38 +395,11 @@ EmscEventsConfig::webStreamNotification(gint type, const Glib::RefPtr<Glib::Byte
             auto cdata = reinterpret_cast<const char*>(data->get_data());
             std::string sdata{cdata, data->size()};
             auto msg = std::format("Error {} parsing content \"{}\"", exc.what(), sdata);
-            m_signal_event_subscribe.emit(msg, 0, EventType::Quake, events);
+            m_signal_subscription.emit(msg, 0, EventType::Quake, events);
         }
     }
 }
 
-void
-EmscEventsConfig::subscribe()
-{
-    if (!m_spoonStrm) {
-        auto spoonmsg = std::make_shared<SpoonMessageWebSocket>(URL_ESMC_WEBSOCK_HOST, URL_ESMC_WEBSOCK_PATH);
-        spoonmsg->signal_receive().connect([&] (const Glib::ustring& error, int status, const std::shared_ptr<SpoonWebSocketStream>& strm) {
-            if (!error.empty() || status != SOUP_STATUS_SWITCHING_PROTOCOLS) {
-                std::vector<PtrFeature> events;
-                m_signal_event_subscribe.emit(error, status, EventType::Quake, events);
-            }
-            else {
-                m_spoonStrm = strm;
-                if (m_spoonStrm) {
-                    m_spoonStrm->setKeepAliveIntervalSeconds(static_cast<guint>(m_websocketKeepAlive.count()));
-                    m_spoonStrm->signal_receive_data().connect(sigc::mem_fun(*this, &EmscEventsConfig::webStreamNotification));
-                }
-            }
-        });
-        m_spoonSession->send(spoonmsg);
-    }
-}
-
-SubscribeEvents::type_signal_subscription
-EmscEventsConfig::signal_subscribe()
-{
-    return m_signal_event_subscribe;
-}
 
 Glib::ustring
 EmscEventsConfig::getId(const PtrProperties& props)

@@ -44,12 +44,11 @@ Updateable::getLastQuery()
 bool
 Updateable::isUpdate()
 {
-    auto dt = getLastQuery();
-    if (!dt) {
+    if (!m_lastQuery) {
         return true;
     }
     auto now = Glib::DateTime::create_now_local();
-    auto diff = now.difference(dt);
+    auto diff = now.difference(m_lastQuery);
     auto dur = asDuration(diff);
     return dur >= getUpdateInterval();
 }
